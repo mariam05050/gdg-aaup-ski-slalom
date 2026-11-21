@@ -1,0 +1,22 @@
+node_modules/
+dist/
+.vite/
+.npm-cache/
+coverage/
+test-results/
+playwright-report/
+*.log
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+.DS_Store
+Thumbs.db
+# Keep local credentials and event player data out of source control.
+.aws/
+local-data/
+public/assets/vision/wasm/
