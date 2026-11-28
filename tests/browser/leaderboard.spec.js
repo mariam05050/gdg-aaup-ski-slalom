@@ -22,17 +22,20 @@ test('ranked local leaderboard persists, highlights top-five ties, and clear sup
   await page.goto('/');
   await page.getByRole('button', { name: 'Leaderboard', exact: true }).click();
   const rows = page.locator('.leaderboard-table tbody tr');
-  await expect(rows).toHaveCount(7);
-  await expect(rows.locator('th')).toHaveText(['#1', '#2', '#2', '#4', '#5', '#5', '#7']);
-  await expect(rows.locator('td:nth-child(2)')).toHaveText(entries.map((entry) => entry.name));
-  await expect(page.locator('.leaderboard-table tbody tr.top-rank')).toHaveCount(6);
+  await expect(rows.locator('th')).toHaveText(['#1', '#2', '#2', '#4']);
+  await expect(rows.locator('td:nth-child(2)')).toHaveText(entries.slice(0,4).map((entry) => entry.name));
+  await expect(page.locator('tbody tr.top-rank')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(rows.locator('th')).toHaveText(['#5', '#5', '#7']);
+  await expect(rows.locator('td:nth-child(2)')).toHaveText(entries.slice(4).map((entry) => entry.name));
+  await expect(page.locator('tbody tr.top-rank')).toHaveCount(2);
 
   await page.getByRole('button', { name: 'Clear Leaderboard' }).click();
   await expect(page.getByRole('alertdialog')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.getByRole('alertdialog')).toBeHidden();
   await expect(page.locator('#leaderboard-status')).toContainText('cancelled');
-  await expect(rows).toHaveCount(7);
+  await expect(rows).toHaveCount(3);
   expect(await page.evaluate((storageKey) => localStorage.getItem(storageKey) !== null, key)).toBe(true);
 
   await page.getByRole('button', { name: 'Clear Leaderboard' }).click();

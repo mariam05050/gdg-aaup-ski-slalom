@@ -15,12 +15,12 @@ stored only in this browser's localStorage.
 
 1. Enter your name → Play → **Enable Camera**. Use the laptop's built-in camera
    at about arm's length, with good front lighting and no spectators in frame.
-2. Wait for local model loading, then **Calibrate / Recalibrate**. Face forward
-   and hold a comfortable neutral position for two stable seconds.
+2. Center your face. Calibration begins automatically when tracking loads.
+   Hold still for two seconds. Choose **Recalibrate** to try again.
 3. Check the meter by moving your head horizontally left and right. The title
    remains Head-Tilt Ski Slalom, but steering does not use roll or tilt.
-4. Select **Start Camera Run**. The 3-2-1 countdown comes before the 60-second
-   active timer. The mirrored preview and steering meter stay above the slope.
+4. Select **Start Skiing**. The 3-2-1 countdown comes before the 60-second
+   active timer. The mirrored preview and steering meter stay visible during play.
 5. **P/Pause** pauses; Resume counts down again. A missing, stale, abruptly
    moving, off-region, or implausibly resized face first enters a brief grace
    period with steering centered, then pauses the run and active timer. Return

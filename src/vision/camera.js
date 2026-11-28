@@ -2,13 +2,13 @@ export function cameraErrorMessage(error) {
   switch (error?.name) {
     case 'NotAllowedError':
     case 'SecurityError':
-      return 'Camera access was denied. Allow camera access in your browser settings and retry, or choose keyboard.';
+      return 'Camera access denied. Allow it in browser settings or use keyboard.';
     case 'NotFoundError':
     case 'OverconstrainedError':
-      return 'No suitable camera was found. Check your built-in camera, or choose keyboard.';
+      return 'No suitable camera. Connect one or use keyboard.';
     case 'NotReadableError':
     case 'AbortError':
-      return 'The camera could not start. Close other apps using it and retry, or choose keyboard.';
+      return 'Camera busy. Close other apps or use keyboard.';
     default:
       return 'The camera could not start. Retry, or choose keyboard.';
   }
@@ -37,12 +37,12 @@ export function createCameraController({
   async function start() {
     if (pending || stream) return;
     if (!secureContext || !mediaDevices?.getUserMedia) {
-      onChange({ state: 'unsupported', message: 'Camera access is unavailable in this browser. Use HTTPS or localhost in a supported browser, or choose keyboard.' });
+      onChange({ state: 'unsupported', message: 'Camera unavailable in this browser. Try keyboard.' });
       return;
     }
     pending = true;
     const request = ++generation;
-    onChange({ state: 'loading', message: 'Waiting for camera access. Respond to your browser’s permission prompt, or choose keyboard.' });
+    onChange({ state: 'loading', message: 'Waiting for camera access. Choose Allow in your browser.' });
     try {
       const candidate = await mediaDevices.getUserMedia({
         audio: false,
@@ -56,10 +56,10 @@ export function createCameraController({
       stream.getVideoTracks().forEach((track) => {
         track.onended = () => {
           stop();
-          onChange({ state: 'error', message: 'Camera disconnected or permission was revoked. Reconnect and retry, or choose keyboard.' });
+          onChange({ state: 'error', message: 'Camera disconnected. Reconnect and retry.' });
         };
       });
-      onChange({ state: 'ready', stream, message: 'Camera connected. Center your face in the guide, then calibrate your neutral position.' });
+      onChange({ state: 'ready', stream, message: 'Camera connected' });
     } catch (error) {
       if (request === generation) {
         release(stream);
