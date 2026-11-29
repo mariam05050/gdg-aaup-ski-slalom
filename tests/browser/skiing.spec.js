@@ -28,7 +28,7 @@ test('countdown, steering bounds, pause/resume, tree crash, replay, and navigati
   await page.clock.runFor(3200);
   await expect(page.locator('.slope-stage')).toHaveAttribute('data-phase', 'playing');
   const canvasBounds = await page.locator('canvas').boundingBox();
-  expect(canvasBounds.y + canvasBounds.height).toBeLessThanOrEqual(900);
+  expect(canvasBounds.y + canvasBounds.height).toBeLessThanOrEqual(page.viewportSize().height);
   await page.keyboard.down('ArrowLeft');
   await page.clock.runFor(1000);
   await page.keyboard.up('ArrowLeft');

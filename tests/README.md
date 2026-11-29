@@ -29,7 +29,10 @@ attempt retention without another write, deterministic competition ranks,
 invalid and duplicate stored records, read/write/delete failures, and scoped
 clearing without `localStorage.clear()`. Total unit cases: 49.
 
-`npm run test:browser` runs seventeen Playwright cases in installed Google Chrome.
+`npm run test:browser` runs nineteen Playwright cases in installed Google Chrome.
+Two check viewport fit through a complete run and results navigation at
+1366×768 and 1024×540. Game checks use Phaser’s canvas fallback; real face
+model checks use software WebGL.
 They cover landing validation/navigation, sound preference across navigation,
 decoration cleanup, synthetic video preview/mirroring/track cleanup, simulated
 permission and device failures, loading/unsupported fallback, keyboard focus,

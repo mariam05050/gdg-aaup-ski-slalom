@@ -30,21 +30,16 @@ const leaderboard = createLeaderboard({ storage: () => window.localStorage });
 
 const homeMarkup = `
   <section class="landing" aria-labelledby="screen-title">
-    <p class="eyebrow"><span class="status-dot"></span> ONE PLAYER. ONE MOUNTAIN. 60 SECONDS.</p>
-    <img class="gdg-logo" src="${import.meta.env.BASE_URL}assets/branding/gdg-logo.png" alt="GDG logo" width="400" height="400">
-    <h1 id="screen-title" class="arcade-title" tabindex="-1"><span class="title-line"><span class="title-blue">Dev</span><span class="title-green">Fest</span></span><span class="title-line"><span class="title-red">GDG</span> <span class="title-yellow">AAUP</span></span></h1>
-    <h2 class="game-title">Head-Tilt Ski Slalom</h2>
-    <p class="intro">Find your line. Chase the gates.<br>Move your head left and right to steer down the snow.</p>
-    <div class="round-facts" aria-label="Game rules">
-      <span><b>+10</b> per gate</span><span><b>+5</b> clean jump</span><span><b>60s</b> maximum</span><span><b>1 crash</b> ends the run</span>
-    </div>
+    <svg class="gdg-logo" viewBox="0 0 280 136" role="img" aria-label="GDG logo" fill="none" stroke-width="45" stroke-linecap="round">
+      <path stroke="#ea4335" d="M101 23 23 68"/><path stroke="#4285f4" d="m23 68 78 45"/>
+      <path stroke="#fbbc05" d="m179 113 78-45"/><path stroke="#0f9d58" d="m257 68-78-45"/>
+    </svg>
+    <h1 id="screen-title" class="arcade-title" tabindex="-1">Head-Tilt<br><em>Ski Slalom</em></h1>
     <form id="player-form" class="entry-card" novalidate>
-      <label for="player-name">Enter your first name <span class="field-note">required · max 30 characters</span></label>
-      <input id="player-name" name="playerName" autocomplete="given-name" placeholder="Enter your first name" aria-describedby="name-help name-error" required>
-      <p id="name-help" class="small">This name will appear on this browser’s local leaderboard.</p>
+      <label for="player-name">Enter your first name</label>
+      <input id="player-name" name="playerName" autocomplete="given-name" aria-describedby="name-error" required>
       <p id="name-error" class="field-error" aria-live="polite"></p>
       <button class="primary" id="play" type="submit" disabled>Play <span aria-hidden="true">↗</span></button>
-      <p class="small availability">Choose camera steering or keyboard controls.</p>
     </form>
     <nav class="landing-nav" aria-label="Game information">
       <button class="secondary" data-screen="instructions">How to Play</button>
@@ -55,57 +50,43 @@ const homeMarkup = `
 const screens = {
   instructions: `
     <section class="panel" aria-labelledby="screen-title">
-      <p class="eyebrow">YOUR FIRST RUN</p><h1 id="screen-title" tabindex="-1">How to Play</h1>
+      <h1 id="screen-title" tabindex="-1">How to Play</h1>
       <ol class="instructions">
-        <li><b>Get centered.</b> Use your laptop’s built-in camera, about an arm’s length away, with light in front of you. Keep spectators out of frame.</li>
-        <li><b>Move left. Move right.</b> Shift your head horizontally to steer; you don’t need to tilt it. Calibration will come before each camera-controlled run.</li>
-        <li><b>Find the opening.</b> Pass between the red and blue gate poles for +10 per gate. Survive for +1 per completed second.</li>
-        <li><b>Dodge and weave.</b> Avoid trees and rocks, hit yellow ramps to clear fallen logs for +5, and counter-steer through slippery blue ice.</li>
-        <li><b>Stay alive.</b> Your first tree, rock, or grounded log crash ends the round. Gate poles do not. Each run lasts up to 60 seconds of active play.</li>
+        <li><b>Steer.</b> Move your head left or right, or use ← → or A / D. Press P to pause.</li>
+        <li><b>Score.</b> Ski between the poles for +10. Take yellow ramps over logs for +5.</li>
+        <li><b>Dodge.</b> Trees, rocks and unjumped logs end your run. Steer against a slide on blue ice.</li>
+        <li><b>Finish.</b> Earn +1 each second. Reach 60 seconds to finish!</li>
       </ol>
-      <p>Prefer keys? Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> to steer.</p>
-      <p class="notice">For camera steering, enable your camera and calibrate while centered. Check the left/right meter before starting. Press P or Pause to pause; Resume begins another 3-2-1 countdown.</p>
       <button class="primary" data-screen="home">Back to Home</button>
     </section>`,
   camera: `
-    <section class="panel camera-panel" aria-labelledby="screen-title">
-      <p class="eyebrow">BEFORE THE SLOPES</p><h1 id="screen-title" tabindex="-1">Set up your camera</h1>
+    <section class="camera-panel" aria-labelledby="screen-title">
+      <h1 id="screen-title" tabindex="-1">Set up your camera</h1>
       <p id="player-greeting"></p>
-      <div class="camera-setup-grid">
-        <div class="camera-visual">
-          <p>We’ll use your head’s horizontal position to steer. Enable your laptop’s built-in camera to check your position. Keep other faces out of view.</p>
           <div class="camera-preview" aria-label="Mirrored camera preview with centered face guide">
             <video id="camera-video" autoplay muted playsinline aria-label="Your mirrored camera preview"></video>
             <div class="face-guide" aria-hidden="true"></div>
-            <span class="preview-label">Mirrored preview · center your face</span>
           </div>
-          <p class="small">Video stays in this browser. No recording, uploads, or microphone access. One detected face is not proof of identity; keep spectators out of frame.</p>
-        </div>
-        <div class="camera-actions-panel">
-          <p id="camera-status" class="notice" role="status" aria-live="polite">Camera is off. Select Enable Camera when you’re ready.</p>
+          <p id="camera-status" role="status">Center your face</p>
+          <p id="tracking-status" role="status"></p>
+          <progress id="calibration-progress" aria-label="Calibration" max="1" value="0" hidden></progress>
+          <label id="meter-label" hidden>Left ← <meter id="head-meter" min="-1" max="1" value="0">Center</meter> → Right</label>
           <div class="actions">
             <button id="enable-camera" class="primary">Enable Camera</button>
+            <button id="start-camera-run" class="primary" hidden disabled>Start Skiing</button>
             <button class="secondary" data-screen="keyboard">Play with Keyboard</button>
-            <button id="stop-camera" class="secondary" hidden>Turn Camera Off</button>
           </div>
-          <div class="calibration-controls">
-            <p id="tracking-status" role="status">Enable your camera to load local face tracking.</p>
-            <label for="calibration-progress">Neutral calibration · hold still for two seconds</label>
-            <progress id="calibration-progress" max="1" value="0"></progress>
-            <label for="head-meter">Left ← Head position → Right</label>
-            <meter id="head-meter" min="-1" max="1" value="0">Center</meter>
-            <div class="actions"><button id="calibrate" class="secondary" disabled>Calibrate / Recalibrate</button><button id="start-camera-run" class="primary" disabled>Start Camera Run</button></div>
-            <p class="small">Move horizontally, not by tilting. Check that moving left moves the meter left. If direction feels wrong, use keyboard and report it.</p>
+          <div class="actions">
+            <button id="calibrate" class="text-button" hidden>Recalibrate</button>
+            <button id="stop-camera" class="text-button" hidden>Turn Camera Off</button>
           </div>
-        </div>
-      </div>
-      <button class="text-button" data-screen="home">Back to Home</button>
+          <p class="small">Video stays here. No recording or microphone.</p>
     </section>`,
   keyboard: `
     <section class="panel" aria-labelledby="screen-title">
-      <p class="eyebrow">NO CAMERA NEEDED</p><h1 id="screen-title" tabindex="-1">Keyboard mode</h1>
+      <h1 id="screen-title" tabindex="-1">Keyboard mode</h1>
       <p>Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> to steer. Press <kbd>P</kbd> to pause.</p>
-      <p class="notice">Pass gates, dodge trees and rocks, take yellow ramps over logs, and recover from blue ice. A 3-2-1 countdown comes first. Your camera is off.</p>
+      <p class="notice">Aim between the poles. Watch out for trees and rocks!</p>
       <button class="primary" data-screen="game">Start Run</button>
       <div class="actions"><button class="secondary" data-screen="camera">Camera Setup</button><button class="secondary" data-screen="home">Back to Home</button></div>
     </section>`,
@@ -135,11 +116,10 @@ const screens = {
         <div><button id="pause-run" class="secondary" disabled>Pause</button> <button class="secondary" data-screen="home">Home</button></div>
       </div>
       <label class="position-label" for="skier-position">Skier position <meter id="skier-position" min="-330" max="330" value="0">Center</meter></label>
-      <p class="small">+10 per gate · +5 per clean log jump · +1 per completed active second · first tree, rock, or grounded-log crash ends the run</p>
     </section>`,
   results: `
     <section class="panel results-panel" aria-labelledby="screen-title">
-      <p class="eyebrow">RUN COMPLETE</p><h1 id="screen-title" tabindex="-1">Your run</h1>
+      <h1 id="screen-title" tabindex="-1">Your run</h1>
       <p id="result-player"></p><p id="result-reason" class="notice"></p>
       <dl class="result-stats"><div><dt>Score</dt><dd id="result-score"></dd></div><div><dt>Gates passed</dt><dd id="result-gates"></dd></div><div><dt>Clean jumps</dt><dd id="result-jumps"></dd></div><div><dt>Action bonus</dt><dd id="result-bonus"></dd></div><div><dt>Active survival</dt><dd id="result-time"></dd></div></dl>
       <p id="result-save-status" class="save-status" role="status"></p>
@@ -147,10 +127,11 @@ const screens = {
     </section>`,
   leaderboard: `
     <section class="panel" aria-labelledby="screen-title">
-      <p class="eyebrow">THE LOCAL LEGENDS</p><h1 id="screen-title" tabindex="-1">Leaderboard</h1>
-      <p class="small">Best score per normalized player name. This leaderboard belongs only to this browser; it is not shared online or across devices.</p>
+      <h1 id="screen-title" tabindex="-1">Leaderboard</h1>
+      <p>Personal bests on this browser.</p>
       <p id="leaderboard-status" class="save-status" role="status" aria-live="polite"></p>
       <div id="leaderboard-content"></div>
+      <nav id="pages" class="actions" aria-label="Score pages" hidden><button id="prev-page" class="secondary">Previous</button><span id="page-number" role="status"></span><button id="next-page" class="secondary">Next</button></nav>
       <div class="actions"><button class="primary" data-screen="home">Back to Home</button><button id="clear-leaderboard" class="danger-button">Clear Leaderboard</button></div>
       <div id="clear-confirmation" class="clear-confirmation" role="alertdialog" aria-labelledby="clear-title" aria-describedby="clear-description" hidden>
         <h2 id="clear-title">Clear this browser’s leaderboard?</h2>
@@ -184,12 +165,11 @@ function render(next = 'home', focus = true) {
   app.innerHTML = `
     <div class="app-shell${next === 'game' ? ' is-playing' : ''}">
       <header class="site-header">
-        <button class="home-link" data-screen="home" aria-label="Home">GDG AAUP <span>/ SNOW SESSION</span></button>
+        <button class="home-link" data-screen="home" aria-label="Home">GDG AAUP</button>
         <button id="sound-toggle" class="sound-toggle" aria-pressed="${!muted}" aria-describedby="sound-help">${muted ? 'Sound: Off' : 'Sound: On'}</button>
       </header>
-      <p id="sound-help" class="sound-help">Sound preference · effects are disabled in this build</p>
+      <span id="sound-help" hidden>Sound preference only; effects are disabled.</span>
       <div class="screen-content">${next === 'home' ? homeMarkup : screens[next]}</div>
-      <footer><span>HEAD LEFT. HEAD RIGHT. SEND IT.</span><span>GDG AAUP · local event game</span></footer>
     </div>`;
   if (next === 'home') {
     removeParticles = mountParticles(app.querySelector('.app-shell'));
@@ -222,7 +202,7 @@ function render(next = 'home', focus = true) {
     document.querySelector('#result-time').textContent = `${(lastResult.activeMs / 1000).toFixed(2)}s`;
     document.querySelector('#result-save-status').textContent = resultSaveMessage(lastResult.save);
   }
-  if (next === 'leaderboard') updateLeaderboardScreen();
+  if (next === 'leaderboard') { scorePage = 0; updateLeaderboardScreen(); }
   if (focus) document.querySelector('#screen-title').focus();
 }
 
@@ -233,11 +213,19 @@ function resultSaveMessage(save) {
   return 'Completed result recorded, but your existing local best remains higher.';
 }
 
+let scorePage = 0;
 function updateLeaderboardScreen(message = '') {
   if (screen !== 'leaderboard') return;
   const status = document.querySelector('#leaderboard-status');
   const content = document.querySelector('#leaderboard-content');
   const loaded = leaderboard.load();
+  const pageSize = 4;
+  const pages = Math.ceil(loaded.entries.length / pageSize);
+  scorePage = Math.max(0, Math.min(scorePage, pages - 1));
+  document.querySelector('#pages').hidden = pages <= 1;
+  document.querySelector('#page-number').textContent = `${scorePage + 1} / ${pages}`;
+  document.querySelector('#prev-page').disabled = scorePage === 0;
+  document.querySelector('#next-page').disabled = scorePage >= pages - 1;
   status.textContent = message || loaded.error;
   content.replaceChildren();
   if (!loaded.ok || loaded.entries.length === 0) {
@@ -258,7 +246,7 @@ function updateLeaderboardScreen(message = '') {
   table.className = 'leaderboard-table';
   table.innerHTML = '<thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Score</th><th scope="col">Survival</th></tr></thead>';
   const body = document.createElement('tbody');
-  for (const entry of loaded.entries) {
+  for (const entry of loaded.entries.slice(scorePage * pageSize, (scorePage + 1) * pageSize)) {
     const row = document.createElement('tr');
     if (entry.rank <= 5) row.className = 'top-rank';
     const rank = document.createElement('th');
@@ -374,7 +362,7 @@ function updateCamera({ state, message, stream }) {
   status.textContent = message;
   status.dataset.state = state;
   enable.disabled = state === 'loading' || state === 'ready';
-  enable.textContent = state === 'loading' ? 'Waiting for permission…' : state === 'ready' ? 'Camera Connected' : 'Enable Camera';
+  enable.hidden = enable.disabled;
   document.querySelector('#stop-camera').hidden = !['loading', 'ready'].includes(state);
   video.srcObject = stream ?? null;
   if (state === 'ready') {
@@ -387,11 +375,14 @@ function updateCamera({ state, message, stream }) {
     });
   } else {
     stopVision();
-    document.querySelector('#calibrate').disabled = true;
+    document.querySelector('#calibrate').hidden = true;
+    document.querySelector('#meter-label').hidden = true;
+    document.querySelector('#calibration-progress').hidden = true;
+    document.querySelector('#start-camera-run').hidden = true;
     document.querySelector('#start-camera-run').disabled = true;
     document.querySelector('#calibration-progress').value = 0;
     document.querySelector('#head-meter').value = 0;
-    document.querySelector('#tracking-status').textContent = 'Enable your camera to load local face tracking.';
+    document.querySelector('#tracking-status').textContent = '';
   }
 }
 
@@ -423,29 +414,32 @@ function visionFailure() {
   camera.stop();
   activeGame?.pause();
   if (screen === 'camera') {
-    document.querySelector('#tracking-status').textContent = 'Face model/WASM or inference failed. Enable Camera to retry, or choose keyboard.';
-    document.querySelector('#enable-camera').disabled = false;
-    document.querySelector('#enable-camera').textContent = 'Enable Camera';
-    document.querySelector('#calibrate').disabled = true;
-    document.querySelector('#start-camera-run').disabled = true;
-    document.querySelector('#calibration-progress').value = 0;
-    document.querySelector('#head-meter').value = 0;
-    document.querySelector('#camera-video').srcObject = null;
+    updateCamera({ state: 'error', message: 'Tracking failed. Enable Camera to retry.' });
   }
 }
 
 async function beginTracking(video) {
   const generation = ++visionGeneration;
-  document.querySelector('#tracking-status').textContent = 'Loading local face model and WASM…';
+  document.querySelector('#tracking-status').textContent = 'Loading face tracking…';
   try {
     const loaded = await loadFaceTracker({ onFrame: receiveFace, onError: visionFailure });
     if (generation !== visionGeneration || !video.isConnected) { loaded.close(); return; }
     tracker?.close();
     tracker = loaded;
-    document.querySelector('#tracking-status').textContent = 'Tracking ready. Center your face and select Calibrate.';
-    document.querySelector('#calibrate').disabled = false;
+    beginCalibration();
     tracker.attach(video);
   } catch { if (generation === visionGeneration) visionFailure(); }
+}
+
+function beginCalibration() {
+  calibration.reset(); steering.reset(); calibrating = true; needsCalibration = true;
+  document.querySelector('#tracking-status').textContent = 'Center your face';
+  document.querySelector('#calibration-progress').hidden = false;
+  document.querySelector('#calibration-progress').value = 0;
+  document.querySelector('#start-camera-run').disabled = true;
+  document.querySelector('#start-camera-run').hidden = true;
+  document.querySelector('#calibrate').hidden = true;
+  document.querySelector('#meter-label').hidden = true;
 }
 
 function receiveFace({ face, timestamp }) {
@@ -454,15 +448,24 @@ function receiveFace({ face, timestamp }) {
   if (screen === 'camera' && calibrating) {
     const result = calibration.sample(face, timestamp);
     document.querySelector('#calibration-progress').value = result.progress;
-    document.querySelector('#tracking-status').textContent = result.message;
-    if (result.ready) { calibrating = false; needsCalibration = false; steering.reset(); }
+    if (result.ready) {
+      calibrating = false; needsCalibration = false; steering.reset();
+      document.querySelector('#calibration-progress').hidden = true;
+      document.querySelector('#meter-label').hidden = false;
+      document.querySelector('#calibrate').hidden = false;
+      document.querySelector('#start-camera-run').hidden = false;
+    }
   }
   const mapped = steering.update(face, calibration.neutral, timestamp);
   tracking = { ...mapped, timestamp };
   if (screen === 'camera') {
     document.querySelector('#head-meter').value = mapped.valid ? mapped.direction : 0;
     document.querySelector('#start-camera-run').disabled = !mapped.valid || needsCalibration;
-    if (!calibrating && !face) document.querySelector('#tracking-status').textContent = 'No stable centered face. Face the camera with good front lighting.';
+    const status = document.querySelector('#tracking-status');
+    const prompt = calibrating
+      ? (document.querySelector('#calibration-progress').value > 0 ? 'Hold still for 2 seconds' : 'Center your face')
+      : mapped.valid ? 'Move your head left or right to steer.' : 'Center your face';
+    if (status.textContent !== prompt) status.textContent = prompt;
   } else {
     trackingGuard.observe(face, timestamp);
   }
@@ -493,6 +496,10 @@ app.addEventListener('click', (event) => {
   if (!button || button.disabled) return;
   if (button.dataset.screen) {
     render(button.dataset.screen);
+  } else if (button.id === 'next-page' || button.id === 'prev-page') {
+    scorePage += button.id === 'next-page' ? 1 : -1;
+    updateLeaderboardScreen();
+    if (button.disabled) document.querySelector('#pages button:enabled').focus();
   } else if (button.id === 'play-again') {
     lastResult = null;
     render(inputMode === 'camera' ? 'camera' : 'game');
@@ -526,14 +533,9 @@ app.addEventListener('click', (event) => {
     void camera.start();
   } else if (button.id === 'stop-camera') {
     camera.stop();
-    updateCamera({ state: 'idle', message: 'Camera is off. Select Enable Camera when you’re ready.' });
-    document.querySelector('#calibrate').disabled = true;
-    document.querySelector('#start-camera-run').disabled = true;
-    document.querySelector('#tracking-status').textContent = 'Camera is off.';
+    updateCamera({ state: 'idle', message: 'Center your face' });
   } else if (button.id === 'calibrate') {
-    calibration.reset(); steering.reset(); calibrating = true; needsCalibration = true;
-    document.querySelector('#calibration-progress').value = 0;
-    document.querySelector('#start-camera-run').disabled = true;
+    beginCalibration();
   } else if (button.id === 'start-camera-run') {
     if (!needsCalibration && tracking.valid
       && trackingGuard.arm(latestFace, calibration.neutral, performance.now())) {

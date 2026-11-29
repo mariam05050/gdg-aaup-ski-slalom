@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { expectViewportFit } from './viewport.js';
 
 async function setup(page) {
   await page.goto('./');
   await page.getByLabel('Enter your first name').fill('Camera Skier');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByRole('button', { name: 'Enable Camera', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Calibrate / Recalibrate' })).toBeEnabled({ timeout: 30000 });
+  await expect(page.locator('#calibration-progress')).toBeVisible({ timeout: 30000 });
 }
 
 async function mockTracking(page) {
@@ -38,13 +39,11 @@ test('local runtime: real VIDEO FaceLandmarker loads local model/WASM with synth
   });
   await setup(page);
   await expect.poll(() => page.locator('#camera-video').evaluate((video) => video.videoWidth)).toBeGreaterThan(0);
-  await expect(page.locator('#tracking-status')).toContainText(/No stable|Tracking ready/);
-  await expect(page.getByRole('button', { name: 'Start Camera Run', exact: true })).toBeDisabled();
+  await expect(page.locator('#tracking-status')).toContainText('Center your face');
+  await expect(page.locator('#start-camera-run')).toBeHidden();
   expect(assetRequests.some((url) => url.endsWith('face_landmarker.task'))).toBe(true);
   expect(assetRequests.some((url) => url.includes('.wasm'))).toBe(true);
   expect(remoteRequests).toEqual([]);
-  await page.getByRole('button', { name: 'Calibrate / Recalibrate' }).click();
-  await expect(page.locator('#tracking-status')).toContainText('Center your face', { timeout: 10000 });
   await page.getByRole('button', { name: 'Play with Keyboard' }).click();
   await expect(page.getByRole('button', { name: 'Start Run', exact: true })).toBeEnabled();
 });
@@ -60,15 +59,18 @@ test('calibration, live left/right steering, countdown, missing-face pause, keyb
     window.testStream = video.srcObject;
     Math.random = () => 0.5;
   });
-  await page.getByRole('button', { name: 'Calibrate / Recalibrate' }).click();
-  await expect(page.getByRole('button', { name: 'Start Camera Run', exact: true })).toBeEnabled({ timeout: 6000 });
+  await expect(page.locator('#tracking-status')).toHaveText('Hold still for 2 seconds');
+  await expect(page.getByRole('button', { name: 'Start Skiing' })).toBeEnabled({ timeout: 6000 });
+  await expectViewportFit(page);
+  await page.setViewportSize({ width: 1024, height: 540 });
+  await expectViewportFit(page);
   await page.evaluate(() => { window.mockFace.x = 0.62; });
   await expect.poll(() => page.locator('#head-meter').evaluate((el) => el.value)).toBeLessThan(-0.3);
   await page.evaluate(() => { window.mockFace.x = 0.38; });
   await expect.poll(() => page.locator('#head-meter').evaluate((el) => el.value)).toBeGreaterThan(0.3);
   await page.evaluate(() => { window.mockFace.x = 0.5; });
   await expect.poll(() => page.locator('#head-meter').evaluate((el) => Math.abs(el.value))).toBeLessThan(0.03);
-  await page.getByRole('button', { name: 'Start Camera Run', exact: true }).click();
+  await page.getByRole('button', { name: 'Start Skiing' }).click();
   await expect(page.locator('.slope-stage')).toHaveAttribute('data-phase', 'countdown');
   await expect(page.locator('#hud-time')).toHaveText('60s');
   await expect(page.locator('#hud-score')).toHaveText('0');
@@ -84,6 +86,7 @@ test('calibration, live left/right steering, countdown, missing-face pause, keyb
   await expect(page.locator('#run-tracking-status')).toContainText('brief grace');
   await expect(page.locator('.slope-stage')).toHaveAttribute('data-phase', 'paused', { timeout: 3000 });
   await expect(page.locator('#run-tracking-status')).toContainText('Tracking lost');
+  await expectViewportFit(page);
   await page.screenshot({ path: testInfo.outputPath('camera-run.png'), fullPage: true });
   const active = await page.locator('.slope-stage').getAttribute('data-active-ms');
   await page.waitForTimeout(300);
@@ -114,14 +117,13 @@ test('calibration, live left/right steering, countdown, missing-face pause, keyb
 test('calibration can reset and repeat; leaving releases camera and detector', async ({ page }) => {
   await mockTracking(page);
   await setup(page);
-  await page.getByRole('button', { name: 'Calibrate / Recalibrate' }).click();
-  await expect(page.getByRole('button', { name: 'Start Camera Run' })).toBeEnabled({ timeout: 6000 });
-  await page.getByRole('button', { name: 'Calibrate / Recalibrate' }).click();
-  await expect(page.getByRole('button', { name: 'Start Camera Run' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Start Camera Run' })).toBeEnabled({ timeout: 6000 });
+  await expect(page.getByRole('button', { name: 'Start Skiing' })).toBeEnabled({ timeout: 6000 });
+  await page.getByRole('button', { name: 'Recalibrate' }).click();
+  await expect(page.locator('#start-camera-run')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Start Skiing' })).toBeEnabled({ timeout: 6000 });
   await page.getByRole('button', { name: 'Turn Camera Off' }).click();
-  await expect(page.getByRole('button', { name: 'Start Camera Run' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Calibrate / Recalibrate' })).toBeDisabled();
+  await expect(page.locator('#start-camera-run')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Recalibrate' })).toBeHidden();
   expect(await page.evaluate(() => window.trackerClosed)).toBe(1);
 });
 
@@ -133,9 +135,8 @@ test('camera result saves once and replay requires a fresh camera setup and cali
     window.cameraReplayStream = document.querySelector('#camera-video').srcObject;
     Math.random = () => 0.5;
   });
-  await page.getByRole('button', { name: 'Calibrate / Recalibrate' }).click();
-  await expect(page.getByRole('button', { name: 'Start Camera Run' })).toBeEnabled({ timeout: 6000 });
-  await page.getByRole('button', { name: 'Start Camera Run' }).click();
+  await expect(page.getByRole('button', { name: 'Start Skiing' })).toBeEnabled({ timeout: 6000 });
+  await page.getByRole('button', { name: 'Start Skiing' }).click();
   await expect(page.locator('.slope-stage')).toHaveAttribute('data-phase', 'playing', { timeout: 6000 });
   // A small steady displacement reaches the deterministic first tree lane as
   // its row reaches the skier; a full deflection would overshoot that lane.
@@ -146,7 +147,7 @@ test('camera result saves once and replay requires a fresh camera setup and cali
   await page.getByRole('button', { name: 'Play Again' }).click();
   await expect(page.getByRole('heading', { name: 'Set up your camera' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Enable Camera' })).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Start Camera Run' })).toBeDisabled();
+  await expect(page.locator('#start-camera-run')).toBeDisabled();
   await expect(page.locator('#calibration-progress')).toHaveAttribute('value', '0');
 });
 
@@ -158,7 +159,7 @@ for (const asset of ['**/assets/vision/face_landmarker.task', '**/assets/vision/
     await page.getByLabel('Enter your first name').fill('Fallback');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await page.getByRole('button', { name: 'Enable Camera', exact: true }).click();
-    await expect(page.locator('#tracking-status')).toContainText('failed', { timeout: 30000 });
+    await expect(page.locator('#camera-status')).toContainText('failed', { timeout: 30000 });
     await expect(page.getByRole('button', { name: 'Enable Camera', exact: true })).toBeEnabled();
     await page.getByRole('button', { name: 'Play with Keyboard' }).click();
     await expect(page.getByRole('button', { name: 'Start Run', exact: true })).toBeEnabled();
