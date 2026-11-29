@@ -45,13 +45,20 @@ asset paths and a failed submission followed by retry. Use `npm test` and
 
 ## Connect GitHub only when deployment is approved
 
-1. In the intended Cloudflare account, create D1 `ski-leaderboard`. Replace
+1. Authenticate Wrangler with **Account / D1 / Edit** and **Account / Workers
+   Scripts / Edit** on the deployment account (`npx wrangler login` or a
+   scoped `CLOUDFLARE_API_TOKEN` in the environment). Run `npx wrangler d1 list`.
+   Reuse `ski-leaderboard` if present; only if absent run
+   `npx wrangler d1 create ski-leaderboard`. Replace
    the **local placeholder UUID** in `wrangler.jsonc` with its database ID;
    keep the binding name `DB`. Review and commit that configuration in GitHub.
 2. Apply the migration to that database once with an authorized account:
    `npx wrangler d1 migrations apply DB --remote`. For later schema changes,
    review and apply the pending migration before deploying code that needs it.
-3. In **Workers & Pages**, create a **Worker** connected to Git. Select
+3. For a manual release, run `npm run build:worker` then `npx wrangler deploy`
+   from the reviewed checkout. Use the HTTPS URL printed by Wrangler. Future
+   releases use the same database and commands; never recreate the DB to deploy.
+   Alternatively, in **Workers & Pages**, connect the Worker to Git. Select
    `mariam05050/gdg-aaup-ski-slalom`, production branch `main`, repository
    root, Node 24, build command `npm run build:worker`, deploy command
    `npx wrangler deploy`. Use the Worker name in `wrangler.jsonc`.

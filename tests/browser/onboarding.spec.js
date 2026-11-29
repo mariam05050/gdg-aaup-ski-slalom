@@ -17,7 +17,7 @@ test('name validation, navigation, mute preference, and bounded decoration', asy
   await page.getByLabel('Enter your first name').fill('x'.repeat(31));
   await expect(page.getByText('Use 30 characters or fewer.')).toBeVisible();
   await page.getByLabel('Enter your first name').fill('  أحمد   Skier  ');
-  await page.getByRole('button', { name: 'Sound: Off' }).click();
+  await page.getByRole('button', { name: 'Sound: On' }).click();
   for (let i = 0; i < 3; i += 1) {
     await page.getByRole('button', { name: 'How to Play', exact: true }).click();
     await expect(page.locator('.particles')).toHaveCount(0);
@@ -26,7 +26,7 @@ test('name validation, navigation, mute preference, and bounded decoration', asy
     await expect(page.locator('.particle')).toHaveCount(12);
     await expect(page.getByLabel('Enter your first name')).toHaveValue('');
   }
-  await expect(page.getByRole('button', { name: 'Sound: On' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Sound: Off' })).toHaveAttribute('aria-pressed', 'false');
   await page.getByRole('button', { name: 'Leaderboard', exact: true }).click();
   await expect(page.getByText('Shared scores unavailable.')).toBeVisible();
   await page.getByRole('button', { name: 'Back to Home' }).click();

@@ -2,9 +2,18 @@ import * as T from 'three';
 
 // Fixed pools, sampled in course coordinates and aged only by active play.
 export function createSnowEffects(course) {
-  const marks = [], flakes = [];
-  const trackGeometry = new T.PlaneGeometry(.11,1);
-  trackGeometry.rotateX(-Math.PI/2);
+  const marks = Array.from({length:24},()=>({at:-Infinity})), flakes = [];
+  // One dynamic strip batch instead of one transparent draw per ski mark.
+  const trackGeometry = new T.BufferGeometry();
+  const positions=new T.Float32BufferAttribute(new Float32Array(24*4*3),3);
+  const colors=new T.Float32BufferAttribute(new Float32Array(24*4*4).fill(1),4);
+  for(const attr of [positions,colors]) attr.setUsage(T.DynamicDrawUsage);
+  trackGeometry.setAttribute('position',positions); trackGeometry.setAttribute('color',colors);
+  trackGeometry.setIndex(marks.flatMap((_,i)=>[0,1,2,2,1,3].map(j=>i*4+j)));
+  trackGeometry.setDrawRange(0,0);
+  const tracks=new T.Mesh(trackGeometry,new T.MeshBasicMaterial({color:0x80b1ca,vertexColors:true,
+    transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true}));
+  tracks.frustumCulled=false; course.add(tracks);
   const puffGeometry = new T.IcosahedronGeometry(.14,0);
   function pool(list,n,geometry,color) {
     for(let i=0;i<n;i++){
@@ -14,7 +23,6 @@ export function createSnowEffects(course) {
       list.push(mesh);
     }
   }
-  pool(marks,24,trackGeometry,0x80b1ca);
   pool(flakes,10,puffGeometry,0xffffff);
   let last=null, mark=0, flake=0, sprayAt=-Infinity;
   return {
@@ -27,10 +35,10 @@ export function createSnowEffects(course) {
           const dx=x-last.x,dz=z-last.z;
           for(const side of [-1,1]){
             const m=marks[mark++%marks.length];
-            m.position.set((x+last.x)/2+side*.4,.045,(z+last.z)/2+.8);
-            m.rotation.y=Math.atan2(dx,dz);
-            m.scale.z=Math.hypot(dx,dz)+.04;
-            m.userData.at=now;
+            const len=Math.hypot(dx,dz),nx=dz/len*.055,nz=-dx/len*.055;
+            // Same .04 overlap as the original planes: no hairline gaps in a turn.
+            const ex=dx/len*.02, ez=dz/len*.02;
+            Object.assign(m,{at:now,x:x+side*.4+ex,z:z+.8+ez,dx:dx+2*ex,dz:dz+2*ez,nx,nz});
           }
         }
         last={x,z};
@@ -42,10 +50,18 @@ export function createSnowEffects(course) {
           Object.assign(m.userData,{at:now,x,z,spread:(landed ? (i%2?1:-1) : -Math.sign(direction))*(.4+i*.16)});
         }
       }
+      let i=0;
       for(const m of marks){
-        const t=(now-m.userData.at)/650;
-        if((m.visible=t>=0 && t<1)) m.material.opacity=.44*(1-t);
+        const t=(now-m.at)/650;
+        if(t>=1) continue;
+        for(let corner=0;corner<4;corner++){
+          const s=(corner&1)?1:-1,end=corner>>1;
+          positions.setXYZ(i,m.x-m.dx*end+s*m.nx,.045,m.z-m.dz*end+s*m.nz);
+          colors.setW(i++,.44*(1-t));
+        }
       }
+      trackGeometry.setDrawRange(0,i/4*6);
+      positions.needsUpdate=colors.needsUpdate=true;
       for(const m of flakes){
         const {at,x:px,z:pz,spread}=m.userData,t=(now-at)/400;
         if((m.visible=!reduced && t>=0 && t<1)){
@@ -54,6 +70,6 @@ export function createSnowEffects(course) {
         }
       }
     },
-    dispose(){ for(const m of [...marks,...flakes]) m.material.dispose(); trackGeometry.dispose(); puffGeometry.dispose(); },
+    dispose(){ for(const m of flakes) m.material.dispose(); tracks.material.dispose(); trackGeometry.dispose(); puffGeometry.dispose(); },
   };
 }

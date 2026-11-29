@@ -9,8 +9,24 @@ import { loadFaceTracker } from './vision/faceTracking.js';
 const app = document.querySelector('#app');
 let screen = 'home';
 let playerName = '';
-let muted = true;
+let muted = false;
 const audio = createAudio();
+// Browsers require a gesture before starting Web Audio. A first click on
+// the speaker should mute silently rather than unlocking the mix.
+const unlock = new AbortController();
+function unlockAudio(event) {
+  if (!event.isTrusted || navigator.userActivation?.isActive === false) return;
+  if (event.type === 'keydown' && event.target.closest?.('#sound-toggle')) return;
+  unlock.abort();
+  if (event.target.closest?.('#sound-toggle')) return;
+  muted = !audio.enable(true);
+  if (muted) {
+    const button = document.querySelector('#sound-toggle');
+    button?.setAttribute('aria-label', 'Sound: Off');
+    button?.setAttribute('aria-pressed', 'false');
+  }
+}
+for (const type of ['click','keydown']) app.addEventListener(type, unlockAudio, { capture:true, signal:unlock.signal });
 let resultsTimer;
 let removeParticles = () => {};
 let activeGame = null;

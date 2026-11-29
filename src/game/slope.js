@@ -49,6 +49,7 @@ export function createSlope(host) {
   course.rotation.x = -.085;
   scene.add(course);
   const camera = new T.PerspectiveCamera(53,1,.15,260);
+  const lookTarget=new T.Vector3();
   course.add(camera);
   const material = new T.MeshLambertMaterial({vertexColors:true});
   const models = new Map();
@@ -230,7 +231,7 @@ export function createSlope(host) {
       skier.rotation.z=T.MathUtils.damp(skier.rotation.z,round.phase==='playing' ? -direction*.23:0,7,dt);
       camera.position.set(T.MathUtils.damp(camera.position.x,x*.78,5,dt),5.6,z+10.2);
       // Camera is a child of the pitched course; use a world-space target.
-      camera.lookAt(course.localToWorld(new T.Vector3(camera.position.x*.85,1.1,z-13)));
+      camera.lookAt(course.localToWorld(lookTarget.set(camera.position.x*.85,1.1,z-13)));
       renderer.render(scene,camera);
       host.dataset.cameraZ=camera.position.z.toFixed(2);
       host.dataset.cameraX=camera.position.x.toFixed(2);

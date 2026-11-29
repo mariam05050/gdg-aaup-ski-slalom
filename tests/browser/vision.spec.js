@@ -34,7 +34,7 @@ test('local runtime: real VIDEO FaceLandmarker loads local model/WASM with synth
   test.setTimeout(60000);
   const assetRequests = [];
   const remoteRequests = [];
-  page.on('request', (request) => {
+  page.context().on('request', (request) => {
     if (request.url().includes('/assets/vision/')) assetRequests.push(request.url());
     if (/^https?:/u.test(request.url()) && !request.url().includes('127.0.0.1')) remoteRequests.push(request.url());
   });
@@ -44,6 +44,7 @@ test('local runtime: real VIDEO FaceLandmarker loads local model/WASM with synth
   await expect(page.locator('#start-camera-run')).toBeHidden();
   expect(assetRequests.some((url) => url.endsWith('face_landmarker.task'))).toBe(true);
   expect(assetRequests.some((url) => url.includes('.wasm'))).toBe(true);
+  expect(page.workers().some(worker=>worker.url().endsWith('/face-worker.js'))).toBe(true);
   expect(remoteRequests).toEqual([]);
   await page.getByRole('button', { name: 'Play with Keyboard' }).click();
   await expect(page.getByRole('button', { name: 'Start Run', exact: true })).toBeEnabled();
@@ -73,7 +74,6 @@ test('calibration, live left/right steering, countdown, missing-face pause, keyb
   await page.evaluate(() => { window.mockFace.x = 0.5; });
   await expect.poll(() => page.locator('#head-meter').evaluate((el) => Math.abs(el.value))).toBeLessThan(0.03);
   await page.getByRole('button', { name: 'Start Skiing' }).click();
-  await page.getByRole('button',{name:'Sound: Off'}).click();
   await expect(page.locator('.slope-stage')).toHaveAttribute('data-phase', 'countdown');
   const video = page.locator('#run-video');
   await expect(page.locator('video:visible')).toHaveCount(0);
@@ -169,7 +169,7 @@ test('camera crash releases the stream and offers shared board navigation after 
 for (const asset of ['**/assets/vision/face_landmarker.task', '**/assets/vision/wasm/*.js']) {
   test(`asset failure retains retry and keyboard: ${asset}`, async ({ page }) => {
     test.setTimeout(45000);
-    await page.route(asset, (route) => route.abort());
+    await page.context().route(asset, (route) => route.abort());
     await page.goto('./');
     await page.getByLabel('Enter your first name').fill('Fallback');
     await page.getByRole('button', { name: 'Play', exact: true }).click();

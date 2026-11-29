@@ -6,7 +6,7 @@ leaderboard. Static GitHub Pages alone does not serve that API. See
 [Cloudflare setup and local testing](docs/cloudflare.md).
 
 Permission is explicit and video stays local. Choosing keyboard stops the camera.
-The speaker starts muted. Select it to hear an original eight-bar instrumental
+Sound is on by default after your first interaction. An original eight-bar instrumental
 loop during active skiing. It fades on pause and at the finish. The bundled
 `src/snow-loop.wav` can be rebuilt with `node scripts/compose-snow-loop.mjs`.
 The same toggle enables locally synthesized ski, gate,

@@ -27,8 +27,7 @@ test('countdown, steering bounds, pause/resume, tree crash, replay, and navigati
   page.on('pageerror', (error) => errors.push(error.message));
   await installSoundProbe(page);
   await startFrozenRun(page);
-  expect(await page.evaluate(()=>soundProbe.contexts)).toBe(0);
-  await page.getByRole('button',{name:'Sound: Off'}).click();
+  expect(await page.evaluate(()=>soundProbe.contexts)).toBe(1);
   await expect(page.locator('#hud-score')).toHaveText('0');
   await expect(page.locator('#hud-time')).toHaveText('60s');
   await page.clock.runFor(3200);
@@ -110,7 +109,6 @@ test('full 60-second active round: gates, survival, speed ramp, and finish arch'
   const ahead=Number(await page.locator('#game-host').getAttribute('data-finish-ahead'));
   expect(ahead).toBeGreaterThan(0); expect(ahead).toBeLessThan(3000);
   await page.screenshot({path:testInfo.outputPath('finish-approach.png')});
-  await page.getByRole('button',{name:'Sound: Off'}).click();
   const active=Number(await page.locator('.slope-stage').getAttribute('data-active-ms'));
   await page.clock.runFor(60000-active+100);
   await expect(page.getByText('Across the line!',{exact:false})).toBeVisible();

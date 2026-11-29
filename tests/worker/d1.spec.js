@@ -17,7 +17,7 @@ test('D1 validates runs and keeps ranked personal bests across pages',async({req
   expect((await request.get('/api/leaderboard?page=-1')).status()).toBe(400);
 });
 
-test('failed score submission is retryable; D1 confirms before UI reports saved',async({page,request})=>{
+test('failed score submission is retryable; D1 confirms before UI reports saved',async({page,request,browser})=>{
   for(const asset of ['face_landmarker.task','wasm/vision_wasm_internal.wasm']) {
     expect((await request.head(`/assets/vision/${asset}`)).ok()).toBe(true);
   }
@@ -25,6 +25,9 @@ test('failed score submission is retryable; D1 confirms before UI reports saved'
   let attempts=0;
   await page.route('**/api/runs',route=>++attempts===1 ? route.fulfill({status:503,body:''}) : route.continue());
   await page.goto('/');
+  const icon=await page.locator('link[rel=icon]').evaluate(el=>el.href);
+  expect(new URL(icon).origin).toBe(new URL(page.url()).origin);
+  expect((await request.get(icon)).headers()['content-type']).toContain('image/svg+xml');
   await page.getByLabel('Enter your first name').fill('Worker Skier');
   await click('Play'); await click('Play with Keyboard');
   await page.evaluate(()=>{Math.random=()=>.5;});
@@ -45,5 +48,13 @@ test('failed score submission is retryable; D1 confirms before UI reports saved'
   await expectViewportFit(page);
   if (!(await page.locator('tbody').innerText()).includes('Worker Skier')) await click('Next');
   await expect(page.locator('tbody')).toContainText('Worker Skier');
+  const spectator=await browser.newContext();
+  try{
+    const board=await spectator.newPage(); await board.goto(page.url());
+    await board.getByRole('button',{name:'Leaderboard',exact:true}).click();
+    if(!(await board.locator('tbody').innerText()).includes('Worker Skier'))
+      await board.getByRole('button',{name:'Next'}).click();
+    await expect(board.locator('tbody')).toContainText('Worker Skier');
+  }finally{await spectator.close();}
   expect(attempts).toBe(2);
 });

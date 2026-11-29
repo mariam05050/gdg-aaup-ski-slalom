@@ -25,10 +25,10 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1024, height: 540
     const canvas = page.locator('#game-host canvas');
     expect(await canvas.boundingBox()).toEqual({ x:0,y:0,...viewport });
     expect(await canvas.evaluate(c => c.getContext('webgl2')?.getContextAttributes().alpha)).toBe(true);
-    await click('Sound: Off');
-    await expect(page.locator('#sound-toggle .waves')).toBeVisible();
     await click('Sound: On');
     await expect(page.locator('#sound-toggle .mute-x')).toBeVisible();
+    await click('Sound: Off');
+    await expect(page.locator('#sound-toggle .waves')).toBeVisible();
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     await page.clock.runFor(3200);
     await expectViewportFit(page);

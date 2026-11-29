@@ -1,4 +1,4 @@
-import { mkdir, copyFile, readFile } from 'node:fs/promises';
+import { mkdir, copyFile, readFile, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 const root = new URL('../', import.meta.url);
 const asset = new URL('public/assets/vision/', root);
@@ -7,7 +7,12 @@ if (createHash('sha256').update(model).digest('hex') !== '64184e229b263107bc2b80
   throw new Error('FaceLandmarker checksum mismatch; see public/assets/vision/README.md.');
 }
 await mkdir(new URL('wasm/', asset), { recursive: true });
-for (const name of ['vision_wasm_internal.js', 'vision_wasm_internal.wasm', 'vision_wasm_module_internal.js', 'vision_wasm_module_internal.wasm']) {
+await copyFile(new URL('node_modules/@mediapipe/tasks-vision/vision_bundle.js',root),new URL('wasm/vision_bundle.js',asset));
+// FilesetResolver.forVisionTasks(path) uses the classic loader. The separate
+// ES-module build is only requested by its explicit second argument (true).
+for (const ext of ['js','wasm']) {
+  await rm(new URL(`wasm/vision_wasm_module_internal.${ext}`, asset),{force:true});
+  const name=`vision_wasm_internal.${ext}`;
   await copyFile(new URL(`node_modules/@mediapipe/tasks-vision/wasm/${name}`, root), new URL(`wasm/${name}`, asset));
 }
 console.log('Local FaceLandmarker verified; installed Tasks Vision WASM copied.');
