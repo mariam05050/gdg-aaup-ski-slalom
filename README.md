@@ -1,15 +1,17 @@
 # GDG AAUP Head-Tilt Ski Slalom
 
-Milestone 7 release candidate plus the requested action-gameplay upgrade:
-polished camera/keyboard journey, arcade skiing obstacles, results/replay, and a
-versioned browser-local leaderboard. Nothing is published yet. Physical
-crowded-booth and event-laptop checks remain pending; see the progress record.
+Steer a low-poly skier down a snowy Three.js course with your head or keyboard.
+Completed runs submit only to the same-origin Cloudflare Worker and D1
+leaderboard. Static GitHub Pages alone does not serve that API. See
+[Cloudflare setup and local testing](docs/cloudflare.md).
 
 Permission is explicit and video stays local. Choosing keyboard stops the camera.
-The visible sound toggle defaults to Off and retains its preference across
-navigation; sound effects remain optional and unavailable. No audio is generated
-and no camera frames or landmarks are recorded or uploaded. Completed scores are
-stored only in this browser's localStorage.
+The speaker starts muted. Select it to hear an original eight-bar instrumental
+loop during active skiing. It fades on pause and at the finish. The bundled
+`src/snow-loop.wav` can be rebuilt with `node scripts/compose-snow-loop.mjs`.
+The same toggle enables locally synthesized ski, gate,
+jump, countdown and finish sounds. Muting silences the mix immediately; pausing
+stops the movement loop. No microphone, audio downloads or camera uploads are needed.
 
 ## Play with the camera
 
@@ -20,7 +22,8 @@ stored only in this browser's localStorage.
 3. Check the meter by moving your head horizontally left and right. The title
    remains Head-Tilt Ski Slalom, but steering does not use roll or tilt.
 4. Select **Start Skiing**. The 3-2-1 countdown comes before the 60-second
-   active timer. The mirrored preview and steering meter stay visible during play.
+   active timer. The webcam preview stays on setup; during play only head steering is active and
+   tracking prompts appear only when needed.
 5. **P/Pause** pauses; Resume counts down again. A missing, stale, abruptly
    moving, off-region, or implausibly resized face first enters a brief grace
    period with steering centered, then pauses the run and active timer. Return
@@ -46,20 +49,20 @@ not substitute tilt controls.
 2. Select **Play with Keyboard**, then **Start Run**. No camera permission is needed.
 3. Wait for **3-2-1 / GO**. Use **Left/Right arrows** or **A/D** to steer.
 4. Pass through gate openings for **+10**, plus **+1 per completed active second**.
-   Missed gates give zero. Dodge trees and gray rocks. Yellow ramps launch the
+   Missed gates give zero. Dodge trees. Yellow ramps launch the
    skier over full-width fallen logs; a clean log jump adds **+5**. Blue ice
    reduces steering and adds temporary lateral drift, followed by a short grip
-   recovery. The first tree, rock, or grounded-log crash ends the run; gate
+   recovery. The first tree or grounded-log crash ends the run; gate
    poles do not.
 5. **P** or **Pause** stops gameplay. **Resume** starts another 3-2-1 countdown.
    Leaving the browser window or hiding the tab also pauses. Paused/countdown
-   time never counts toward the maximum **60 active seconds**.
+   time never counts toward the maximum **60 active seconds**. The checkered
+   arch spans the slope at the end of that distance; cross it for a finish chime.
 6. Results show score, gates passed, clean jumps, action bonus, survival time,
    end reason, and accurate save status. **Play Again** resets all round state.
-   Home clears the active player session; saved local bests remain available
-   from Leaderboard.
+   **Continue to Leaderboard** opens the shared rankings.
 
-## Browser-local leaderboard
+## Shared leaderboard
 
 Completed attempts save one best result per cleaned, case-insensitive player
 name. A higher score wins; equal scores use longer active survival milliseconds.
@@ -68,23 +71,15 @@ survival, save time, then normalized name; exact score/time ties share competiti
 ranks. All entries are shown, with competition ranks 1–5 highlighted, including
 ties at rank five.
 
-Organizer **Clear Leaderboard** requires confirmation and provides Cancel. It
-deletes only `gdg-aaup:ski-slalom:leaderboard:v1`; it never clears unrelated
-browser data. Invalid/corrupt storage and browser read/write/delete failures are
-shown honestly instead of claiming a save.
-
-GitHub Pages is static hosting and does **not** provide a shared online
-leaderboard. Scores belong to one browser profile on one device. Use the same
-laptop/browser for an event-wide local board; refreshing or reopening that
-browser retains data unless storage is cleared.
+Results report a saved best only after the server confirms a write. A failed
+request offers retry. No scores are read from or written to browser storage.
 
 The authoritative specification is [the project plan](docs/GDG-AAUP-Ski-Slalom-Plan.md).
 See [progress and verification](docs/progress.md) before starting another milestone.
 
 ## Setup
 
-Use Node.js `^20.19.0 || >=22.12.0`, matching installed Vite 8.3.8's engine
-requirement. Setup was checked with Node 24.16.0 and npm 11.13.0.
+Use Node.js 22.12 or newer (Node 24 recommended for Wrangler and Vite).
 
 ```sh
 npm ci
@@ -114,19 +109,17 @@ camera movement tests mock face results and do not validate physical movement.
 The camera integration case also checks frozen active time during loss, stable
 reacquisition, explicit Resume countdown, abrupt-change pause, live keyboard
 fallback, track/model cleanup, result saving, and fresh-calibration replay.
-On this Windows machine, every browser assertion has passed across focused runs,
-but longer multi-case processes can hang after completion while Playwright closes
-Chrome. Treat a teardown hang as unresolved tooling work, not an exit-0 suite.
+The layout checks exercise an actual transparent WebGL 2 canvas at 1366×768
+and 1024×540, including pause, speaker states and results navigation.
 
 ## Structure and assets
 
 - `src/main.js`, `src/style.css`: screens, navigation, and shared palette.
 - `src/playerName.js`: Unicode normalization, whitespace cleanup, validation.
 - `src/particles.js`: bounded CSS decoration with reduced-motion support.
-- `src/game/`: Phaser rendering/lifecycle, pure mechanics, tunable constants.
+- `src/game/`: Three.js world, chase camera, run lifecycle, pure mechanics and tunable constants.
 - `src/vision/`: camera permission/cleanup, local FaceLandmarker, and pure calibration/steering.
-- `src/leaderboard.js`: validated versioned localStorage best scores, sorting,
-  competition ranks, and scoped clearing.
+- `worker/index.js`, `migrations/`: shared rankings, validated score submissions and D1 schema.
 - `tests/`: unit and browser checks; see its README.
 - `public/assets/branding/`: locally served GDG icon and provenance note.
 
@@ -136,9 +129,8 @@ the asset. The shared UI palette is blue `#4285F4`, red `#EA4335`, yellow
 `#FBBC05`, green `#34A853`, white `#FFFFFF`, text `#202124`, and border
 `#E8EAED`.
 
-Phaser 3.90.0 loads on demand when starting a run. Its production chunk
-currently triggers Vite's >500 kB warning (about 1.20 MB, 322 kB gzip); the build
-succeeds. Tasks Vision 1.2.3 loads only after camera permission and video startup.
+Three.js loads on demand when starting a run and requires WebGL 2.
+Tasks Vision 1.2.3 loads only after camera permission and video startup.
 The official float16/version-1 FaceLandmarker model is included in
 `public/assets/vision/face_landmarker.task` (about 3.8 MB). `predev`/`prebuild`
 verify its SHA-256 and copy the lockfile-pinned WASM/loaders from node_modules
@@ -163,9 +155,8 @@ then the existing game's speed and course bounds cap movement. No head angles,
 face transform matrices, or identity matching are used.
 
 Arcade course constants are in `src/game/config.js`. Every action row retains a
-bounded route from the previous required lane: rock walls leave a marked gap,
-ramps align with mandatory logs, ice stays within the reachable line, and denser
-paired rock walls begin later in the run. The same normalized direction input
+bounded route from the previous required lane: ramps align with logs and
+ice stays within the reachable line. The same normalized direction input
 feeds keyboard and head-position steering. Automated route checks use the
 maximum course speed; random human play on the event laptop remains the final
 difficulty/readability test.
@@ -173,7 +164,7 @@ difficulty/readability test.
 Vite builds to generated `dist/`, which is ignored along with `node_modules/`.
 The production base is `/gdg-aaup-ski-slalom/`, matching the confirmed public
 project repository. Local Vite development redirects to that base automatically.
-Nothing has been published at the time of this preparation record.
+The separate Worker build uses `/` instead. See [Cloudflare setup](docs/cloudflare.md).
 
 ## GitHub Pages deployment
 
@@ -188,7 +179,7 @@ Pages artifact/deployment actions. The workflow publishes generated `dist/`;
 `dist/` itself is not committed.
 
 The exact repository subpath was previewed locally. That check loaded the
-HTML/CSS/app bundle, on-demand Phaser chunk, GDG logo, local FaceLandmarker model,
+HTML/CSS/app bundle, on-demand game chunk, GDG logo, local FaceLandmarker model,
 and local WASM with no failed or remote runtime requests. Reproduce it with:
 
 ```powershell
@@ -215,7 +206,7 @@ appear until Enable Camera is selected. On the actual laptop, allow and deny
 permission, verify the mirrored preview and centered guide, then return Home or
 choose Play with Keyboard and check that the camera indicator turns off.
 Check a busy/unavailable camera and retry. Play several keyboard rounds with
-random course layouts: test successful/missed gates, rock weaving, ramp launches,
+random course layouts: test successful/missed gates, tree dodges, ramp launches,
 clean and grounded log crossings, ice drift/recovery, near misses, all crash
 types, the full timer, pause/resume, replay, focus loss, and readability/
 performance on the event laptop.
@@ -229,6 +220,6 @@ this when a spectator closely matches the calibrated player region.
 Finish a keyboard and camera run, verify every result field and save message,
 then replay both modes. Refresh the page and check the local ranking, improved
 personal best replacement, survival tiebreak, exact tied ranks, all entries,
-Clear cancellation, confirmed clearing, and preservation of unrelated site data.
+and retry after a network failure.
 Consult the progress record to distinguish automated checks from physical
 webcam checks still pending.

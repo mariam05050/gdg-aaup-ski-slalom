@@ -19,4 +19,6 @@ Thumbs.db
 # Keep local credentials and event player data out of source control.
 .aws/
 local-data/
+.wrangler/
+.dev.vars
 public/assets/vision/wasm/

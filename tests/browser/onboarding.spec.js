@@ -28,7 +28,7 @@ test('name validation, navigation, mute preference, and bounded decoration', asy
   }
   await expect(page.getByRole('button', { name: 'Sound: On' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Leaderboard', exact: true }).click();
-  await expect(page.getByText('Finish a run to set the first local score.')).toBeVisible();
+  await expect(page.getByText('Shared scores unavailable.')).toBeVisible();
   await page.getByRole('button', { name: 'Back to Home' }).click();
   await page.getByLabel('Enter your first name').fill('  أحمد   Skier  ');
   await page.getByRole('button', { name: 'Play', exact: true }).click();

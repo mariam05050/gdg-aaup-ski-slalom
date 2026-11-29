@@ -1,7 +1,7 @@
 import './style.css';
+import { createAudio } from './audio.js';
 import { mountParticles } from './particles.js';
 import { validatePlayerName } from './playerName.js';
-import { createLeaderboard } from './leaderboard.js';
 import { createCameraController } from './vision/camera.js';
 import { createCalibration, createSteering, createTrackingGuard } from './vision/calibration.js';
 import { loadFaceTracker } from './vision/faceTracking.js';
@@ -10,6 +10,8 @@ const app = document.querySelector('#app');
 let screen = 'home';
 let playerName = '';
 let muted = true;
+const audio = createAudio();
+let resultsTimer;
 let removeParticles = () => {};
 let activeGame = null;
 let gameGeneration = 0;
@@ -26,7 +28,17 @@ const calibration = createCalibration();
 const steering = createSteering();
 const trackingGuard = createTrackingGuard();
 const camera = createCameraController({ onChange: updateCamera });
-const leaderboard = createLeaderboard({ storage: () => window.localStorage });
+let pendingSubmission = Promise.resolve();
+let boardRequest = 0;
+async function api(path, options) {
+  const response = await fetch(`/api/${path}`, { ...options, signal: AbortSignal.timeout(4500) });
+  if (!response.ok) throw new Error('Shared scores unavailable');
+  return response.json();
+}
+const speaker = `<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>
+  <path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="mute-x" d="m16 9 6 6m0-6-6 6"/></svg>`;
+const soundButton = () => `<button id="sound-toggle" aria-label="Sound: ${muted ? 'Off':'On'}" aria-pressed="${!muted}" aria-describedby="sound-help">${speaker}</button>`;
 
 const homeMarkup = `
   <section class="landing" aria-labelledby="screen-title">
@@ -54,7 +66,7 @@ const screens = {
       <ol class="instructions">
         <li><b>Steer.</b> Move your head left or right, or use ← → or A / D. Press P to pause.</li>
         <li><b>Score.</b> Ski between the poles for +10. Take yellow ramps over logs for +5.</li>
-        <li><b>Dodge.</b> Trees, rocks and unjumped logs end your run. Steer against a slide on blue ice.</li>
+        <li><b>Dodge.</b> Trees and unjumped logs end your run. Steer against a slide on blue ice.</li>
         <li><b>Finish.</b> Earn +1 each second. Reach 60 seconds to finish!</li>
       </ol>
       <button class="primary" data-screen="home">Back to Home</button>
@@ -86,62 +98,46 @@ const screens = {
     <section class="panel" aria-labelledby="screen-title">
       <h1 id="screen-title" tabindex="-1">Keyboard mode</h1>
       <p>Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> to steer. Press <kbd>P</kbd> to pause.</p>
-      <p class="notice">Aim between the poles. Watch out for trees and rocks!</p>
+      <p class="notice">Aim between the poles. Watch out for trees!</p>
       <button class="primary" data-screen="game">Start Run</button>
       <div class="actions"><button class="secondary" data-screen="camera">Camera Setup</button><button class="secondary" data-screen="home">Back to Home</button></div>
     </section>`,
   game: `
     <section class="game-panel" aria-labelledby="screen-title">
-      <div class="run-heading"><h1 id="screen-title" tabindex="-1">Head-Tilt Ski Slalom</h1><span id="run-mode">KEYBOARD RUN</span></div>
-      <div class="hud" aria-label="Run status">
-        <div>Score <strong id="hud-score">0</strong></div>
-        <div>Time <strong id="hud-time">60s</strong></div>
-        <div>Speed <strong id="hud-speed">220 px/s</strong></div>
-        <div>Action <strong id="hud-action">Ready</strong></div>
-        <div>Tracking <strong id="hud-tracking">Keyboard · camera off</strong></div>
-      </div>
-      <aside id="run-camera" class="run-camera" hidden>
-        <div class="camera-preview"><video id="run-video" autoplay muted playsinline aria-label="Your mirrored camera preview"></video><div class="face-guide" aria-hidden="true"></div></div>
-        <div><p id="run-tracking-status" role="status">Camera steering</p><label for="run-head-meter">Left ← Head position → Right</label><meter id="run-head-meter" min="-1" max="1" value="0">Center</meter>
-        <label id="reacquire-label" for="reacquire-progress" hidden>Hold centered to reacquire</label><progress id="reacquire-progress" max="1" value="0" hidden></progress>
-        <button id="switch-keyboard" class="secondary">Use Keyboard Now</button><button class="text-button" data-screen="camera">Recalibrate — new run</button></div>
-      </aside>
+      <h1 id="screen-title" class="sr-only" tabindex="-1">Head-Tilt Ski Slalom</h1>
       <div class="slope-stage">
+        <video id="run-video" autoplay muted playsinline hidden></video>
         <div id="game-host"></div>
-        <span id="action-feedback" class="action-feedback" role="status" hidden></span>
         <div id="run-overlay" class="run-overlay"><span id="run-announcement" role="status">Loading slope…</span></div>
       </div>
-      <div class="run-controls">
-        <p><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>P</kbd> pause</p>
-        <div><button id="pause-run" class="secondary" disabled>Pause</button> <button class="secondary" data-screen="home">Home</button></div>
-      </div>
-      <label class="position-label" for="skier-position">Skier position <meter id="skier-position" min="-330" max="330" value="0">Center</meter></label>
+      <div class="hud"><span>Score <strong id="hud-score">0</strong></span><span>Time <strong id="hud-time">60s</strong></span></div>
+      <div class="run-controls"><button id="pause-run" disabled>Pause</button><span id="run-sound"></span></div>
+      <div class="run-exits"><button id="switch-keyboard" hidden>Use Keyboard Now</button><button data-screen="home">Home</button></div>
+      <aside class="recovery" hidden><p id="run-tracking-status" role="status"></p><progress id="reacquire-progress" aria-label="Hold centered" max="1" value="0" hidden></progress>
+      <button class="text-button" data-screen="camera">Recalibrate</button></aside>
     </section>`,
   results: `
-    <section class="panel results-panel" aria-labelledby="screen-title">
-      <h1 id="screen-title" tabindex="-1">Your run</h1>
+    <section class="panel results-panel" aria-labelledby="result-title">
+      <h1 id="result-title" tabindex="-1"></h1>
       <p id="result-player"></p><p id="result-reason" class="notice"></p>
       <dl class="result-stats"><div><dt>Score</dt><dd id="result-score"></dd></div><div><dt>Gates passed</dt><dd id="result-gates"></dd></div><div><dt>Clean jumps</dt><dd id="result-jumps"></dd></div><div><dt>Action bonus</dt><dd id="result-bonus"></dd></div><div><dt>Active survival</dt><dd id="result-time"></dd></div></dl>
+      <button class="primary" data-screen="leaderboard">Continue to Leaderboard</button>
       <p id="result-save-status" class="save-status" role="status"></p>
-      <div class="actions"><button id="play-again" class="primary">Play Again</button><button class="secondary" data-screen="home">Home</button><button class="secondary" data-screen="leaderboard">Leaderboard</button></div>
+      <div class="actions"><button id="retry-score" hidden>Retry save</button><button id="play-again">Play Again</button><button data-screen="home">Home</button></div>
     </section>`,
   leaderboard: `
     <section class="panel" aria-labelledby="screen-title">
       <h1 id="screen-title" tabindex="-1">Leaderboard</h1>
-      <p>Personal bests on this browser.</p>
+      <p id="board-source">Shared scores · all players</p>
       <p id="leaderboard-status" class="save-status" role="status" aria-live="polite"></p>
       <div id="leaderboard-content"></div>
       <nav id="pages" class="actions" aria-label="Score pages" hidden><button id="prev-page" class="secondary">Previous</button><span id="page-number" role="status"></span><button id="next-page" class="secondary">Next</button></nav>
-      <div class="actions"><button class="primary" data-screen="home">Back to Home</button><button id="clear-leaderboard" class="danger-button">Clear Leaderboard</button></div>
-      <div id="clear-confirmation" class="clear-confirmation" role="alertdialog" aria-labelledby="clear-title" aria-describedby="clear-description" hidden>
-        <h2 id="clear-title">Clear this browser’s leaderboard?</h2>
-        <p id="clear-description">This deletes only Head-Tilt Ski Slalom scores from this browser. It cannot be undone.</p>
-        <div class="actions"><button id="confirm-clear" class="danger-button">Confirm Clear</button><button id="cancel-clear" class="secondary">Cancel</button></div>
-      </div>
+      <div class="actions"><button id="retry-board" hidden>Retry leaderboard</button><button class="primary" data-screen="home">Back to Home</button></div>
     </section>`,
 };
 
 function render(next = 'home', focus = true) {
+  clearTimeout(resultsTimer);
   if (next === 'game' && validatePlayerName(playerName).error) next = 'home';
   if (next === 'home') {
     playerName = '';
@@ -162,13 +158,14 @@ function render(next = 'home', focus = true) {
   if (oldVideo) oldVideo.srcObject = null;
   removeParticles();
   screen = next;
+  boardRequest++;
   app.innerHTML = `
     <div class="app-shell${next === 'game' ? ' is-playing' : ''}">
-      <header class="site-header">
+      ${next === 'game' ? '' : `<header class="site-header">
         <button class="home-link" data-screen="home" aria-label="Home">GDG AAUP</button>
-        <button id="sound-toggle" class="sound-toggle" aria-pressed="${!muted}" aria-describedby="sound-help">${muted ? 'Sound: Off' : 'Sound: On'}</button>
-      </header>
-      <span id="sound-help" hidden>Sound preference only; effects are disabled.</span>
+        ${soundButton()}
+      </header>`}
+      <span id="sound-help" hidden>Toggle game sounds</span>
       <div class="screen-content">${next === 'home' ? homeMarkup : screens[next]}</div>
     </div>`;
   if (next === 'home') {
@@ -178,9 +175,9 @@ function render(next = 'home', focus = true) {
   }
   if (next === 'camera') document.querySelector('#player-greeting').textContent = `Ready, ${playerName}?`;
   if (next === 'game') {
+    document.querySelector('#run-sound').innerHTML = soundButton();
     if (preserveVision) {
-      document.querySelector('#run-mode').textContent = 'CAMERA RUN';
-      document.querySelector('#run-camera').hidden = false;
+      document.querySelector('#switch-keyboard').hidden = false;
       const video = document.querySelector('#run-video');
       video.srcObject = cameraStream;
       void video.play().then(() => { if (video.isConnected) tracker?.attach(video); }).catch(() => {
@@ -189,64 +186,118 @@ function render(next = 'home', focus = true) {
     }
     void startGame(gameGeneration);
   }
-  if (next === 'results' && lastResult) {
+  if (next === 'leaderboard') { scorePage = 0; void loadShared(); }
+  if (focus) document.querySelector('#screen-title').focus();
+}
+
+function showResults(result) {
+    screen = 'results';
+    stopVision(); camera.stop();
+    document.querySelector('#run-video').srcObject = null;
+    const game = document.querySelector('.game-panel');
+    game.inert = true;
+    game.classList.add('ended');
+    const layer = document.createElement('div');
+    layer.className = `finish-layer ${result.reason === 'crash' ? 'crashed' : 'finished'}`;
+    layer.innerHTML = screens.results;
+    game.after(layer);
+    lastResult = {...result, name:playerName, submission:'idle'};
+    const title = document.querySelector('#result-title');
+    title.textContent = result.reason === 'crash' ? 'CRASHED' : 'FINISHED!';
+    // Keep the speaker reachable during the crossing and on the results card.
+    const toggle = document.querySelector('#sound-toggle');
+    layer.append(toggle);
+    if(result.reason==='time'){
+      const panel=layer.querySelector('.results-panel');
+      panel.hidden=true;
+      const burst=document.createElement('div');
+      burst.className='finish-burst';
+      burst.setAttribute('role','status');
+      burst.textContent='★  Across the line!  ★';
+      layer.append(burst);
+      resultsTimer=setTimeout(()=>{
+        burst.remove(); panel.hidden=false; title.focus(); audio.cue('results');
+      },800);
+    } else {
+      title.focus();
+      resultsTimer=setTimeout(()=>audio.cue('results'),380);
+    }
     document.querySelector('#result-player').textContent = playerName;
-    const crashLabels = { tree: 'Tree', rock: 'Rock', log: 'Fallen log' };
+    const crashLabels = { tree: 'Hit a tree', log: 'Hit a fallen log' };
     document.querySelector('#result-reason').textContent = lastResult.reason === 'crash'
-      ? `${crashLabels[lastResult.crashType] ?? 'Obstacle'} crash — your run ended at first contact.`
-      : 'Time’s up — 60 active seconds completed!';
+      ? crashLabels[lastResult.crashType]
+      : 'You skied for 60 active seconds!';
     document.querySelector('#result-score').textContent = String(lastResult.score);
     document.querySelector('#result-gates').textContent = String(lastResult.gatesPassed);
     document.querySelector('#result-jumps').textContent = String(lastResult.jumpsCleared);
     document.querySelector('#result-bonus').textContent = `+${lastResult.actionBonus}`;
     document.querySelector('#result-time').textContent = `${(lastResult.activeMs / 1000).toFixed(2)}s`;
-    document.querySelector('#result-save-status').textContent = resultSaveMessage(lastResult.save);
-  }
-  if (next === 'leaderboard') { scorePage = 0; updateLeaderboardScreen(); }
-  if (focus) document.querySelector('#screen-title').focus();
+    submitScore(lastResult);
 }
 
-function resultSaveMessage(save) {
-  if (!save?.ok) return `This result was not saved. ${save?.error ?? 'Browser storage is unavailable.'}`;
-  if (save.status === 'saved') return 'Saved as your first local best on this browser.';
-  if (save.status === 'updated') return 'New personal best saved on this browser.';
-  return 'Completed result recorded, but your existing local best remains higher.';
+function submitScore(run) {
+  if (!run || !['idle','failed'].includes(run.submission)) return;
+  run.submission = 'pending';
+  const label = document.querySelector('#result-save-status');
+  const retry = document.querySelector('#retry-score');
+  retry.hidden = true;
+  label.textContent = 'Sending score…';
+  pendingSubmission = api('runs', { method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:run.name,score:run.score,activeMs:Math.round(run.activeMs)}) })
+    .then(reply => {
+      if (reply.ok !== true || typeof reply.improved !== 'boolean') throw new Error();
+      run.submission = 'confirmed';
+      label.textContent = reply.improved ? 'Best score saved!' : 'Your shared best stays on the board.';
+    }).catch(() => {
+      run.submission = 'failed';
+      label.textContent = 'Couldn’t confirm your score.';
+      retry.hidden = false;
+    });
 }
 
 let scorePage = 0;
-function updateLeaderboardScreen(message = '') {
+async function loadShared() {
+  const request = ++boardRequest;
+  const status = document.querySelector('#leaderboard-status');
+  const content = document.querySelector('#leaderboard-content');
+  content.replaceChildren();
+  status.textContent = 'Loading shared scores…';
+  document.querySelector('#pages').hidden = true;
+  document.querySelector('#retry-board').hidden = true;
+  try {
+    await pendingSubmission;
+    const data = await api(`leaderboard?page=${scorePage}`);
+    if (request !== boardRequest) return;
+    if (!Array.isArray(data.entries) || !Number.isSafeInteger(data.total)) throw new Error();
+    updateLeaderboardScreen(data);
+  } catch {
+    if (request !== boardRequest) return;
+    status.textContent = 'Shared scores unavailable.';
+    document.querySelector('#retry-board').hidden = false;
+  }
+}
+function updateLeaderboardScreen(data) {
   if (screen !== 'leaderboard') return;
   const status = document.querySelector('#leaderboard-status');
   const content = document.querySelector('#leaderboard-content');
-  const loaded = leaderboard.load();
   const pageSize = 4;
-  const pages = Math.ceil(loaded.entries.length / pageSize);
+  const pages = Math.ceil(data.total / pageSize);
   scorePage = Math.max(0, Math.min(scorePage, pages - 1));
   document.querySelector('#pages').hidden = pages <= 1;
   document.querySelector('#page-number').textContent = `${scorePage + 1} / ${pages}`;
   document.querySelector('#prev-page').disabled = scorePage === 0;
   document.querySelector('#next-page').disabled = scorePage >= pages - 1;
-  status.textContent = message || loaded.error;
+  status.textContent = '';
   content.replaceChildren();
-  if (!loaded.ok || loaded.entries.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    const mark = document.createElement('span');
-    mark.setAttribute('aria-hidden', 'true');
-    mark.textContent = '—';
-    const heading = document.createElement('h2');
-    heading.textContent = loaded.ok ? 'The mountain is waiting.' : 'Leaderboard unavailable.';
-    const copy = document.createElement('p');
-    copy.textContent = loaded.ok ? 'Finish a run to set the first local score.' : 'No saved scores are being displayed until the storage issue is resolved or cleared.';
-    empty.append(mark, heading, copy);
-    content.append(empty);
+  if (!data.entries.length) {
+    status.textContent = 'Finish a run to set the first shared score.';
     return;
   }
   const table = document.createElement('table');
   table.className = 'leaderboard-table';
   table.innerHTML = '<thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Score</th><th scope="col">Survival</th></tr></thead>';
   const body = document.createElement('tbody');
-  for (const entry of loaded.entries.slice(scorePage * pageSize, (scorePage + 1) * pageSize)) {
+  for (const entry of data.entries) {
     const row = document.createElement('tr');
     if (entry.rank <= 5) row.className = 'top-rank';
     const rank = document.createElement('th');
@@ -271,14 +322,13 @@ async function startGame(generation) {
     if (generation !== gameGeneration || screen !== 'game') return;
     let finishHandled = false;
     activeGame = mountSkiGame(document.querySelector('#game-host'), {
+      audio,
       getControl: () => inputMode === 'camera' ? currentHeadControl() : null,
       onSnapshot: updateRun,
       onFinish: (result) => {
         if (finishHandled || generation !== gameGeneration || screen !== 'game') return;
         finishHandled = true;
-        const save = leaderboard.saveAttempt({ name: playerName, score: result.score, activeMs: result.activeMs });
-        lastResult = Object.freeze({ ...result, save });
-        render('results');
+        showResults(result);
       },
     });
   } catch {
@@ -295,11 +345,9 @@ function updateRun(snapshot) {
   };
   setText('hud-score', String(snapshot.score));
   setText('hud-time', `${Math.ceil(snapshot.remainingMs / 1000)}s`);
-  setText('hud-speed', `${Math.round(snapshot.speed)} px/s`);
-  setText('hud-action', snapshot.airborne ? 'Airborne' : snapshot.sliding ? 'Ice slide'
-    : snapshot.recovering ? 'Recovering' : 'Ready');
-  document.querySelector('#skier-position').value = snapshot.x;
   const stage = document.querySelector('.slope-stage');
+  stage.dataset.x = String(snapshot.x);
+  stage.dataset.speed = String(snapshot.speed);
   stage.dataset.phase = snapshot.phase;
   stage.dataset.activeMs = String(snapshot.activeMs);
   stage.dataset.gates = String(snapshot.gatesPassed);
@@ -309,38 +357,42 @@ function updateRun(snapshot) {
   pause.disabled = snapshot.phase === 'finished';
   pause.textContent = snapshot.phase === 'paused' ? 'Resume' : 'Pause';
   const head = inputMode === 'camera' ? currentHeadControl() : null;
-  setText('hud-tracking', head ? (head.valid ? 'Head position' : 'Tracking unavailable') : 'Keyboard · camera off');
+  document.querySelector('.recovery').hidden = !head || head.state === 'tracking';
   if (head) {
     const descriptions = {
-      tracking: 'Tracking face position · identity not verified',
-      grace: 'Tracking uncertain — steering held at center during the brief grace period.',
-      lost: 'Tracking lost — return to the center. Keep other faces out of frame.',
-      reacquiring: 'Tracking lost — return to the center. Hold centered and still until reacquisition completes.',
-      ready: 'Tracking reacquired. Select Resume to continue with a 3-2-1 countdown.',
+      grace: 'Center your face.',
+      lost: 'Tracking lost. Center your face.',
+      reacquiring: 'Hold centered and still.',
+      ready: 'Ready! Select Resume.',
     };
-    setText('run-tracking-status', descriptions[head.state] ?? 'Tracking unavailable. Use keyboard or recalibrate.');
-    document.querySelector('#run-head-meter').value = head.state === 'tracking' ? head.direction : 0;
+    const prompt=descriptions[head.state] ?? 'Tracking unavailable. Use keyboard or recalibrate.';
+    if (head.state !== stage.dataset.tracking && ['lost','ready'].includes(head.state))
+      audio.cue(head.state==='ready'?'ready':'retry');
+    stage.dataset.tracking=head.state;
+    setText('run-tracking-status', prompt);
     const reacquireProgress = document.querySelector('#reacquire-progress');
-    const reacquireLabel = document.querySelector('#reacquire-label');
     const showProgress = ['lost', 'reacquiring', 'ready'].includes(head.state);
     reacquireProgress.hidden = !showProgress;
-    reacquireLabel.hidden = !showProgress;
     reacquireProgress.value = head.progress;
     if (snapshot.phase === 'paused') pause.disabled = !(head.canResume || head.state === 'tracking');
   }
-  const message = snapshot.phase === 'countdown' ? String(snapshot.countdown)
-    : snapshot.phase === 'paused' ? (head && !head.canResume && head.state !== 'tracking'
-      ? 'Tracking lost — return to the center' : 'Paused — select Resume')
-      : snapshot.phase === 'finished' ? (snapshot.reason === 'crash' ? 'CRASH!' : 'FINISH!')
-        : snapshot.activeMs < 700 ? 'GO!' : '';
+  const counting = snapshot.phase === 'countdown';
+  if (counting) stage.dataset.startAt = String(snapshot.activeMs);
+  const elapsed = snapshot.activeMs - Number(stage.dataset.startAt);
+  const go = snapshot.phase === 'playing' && elapsed < 1000;
+  const message = counting ? String(snapshot.countdown) : go ? 'GO!'
+    : snapshot.phase === 'paused' ? 'Paused' : '';
   document.querySelector('#run-overlay').hidden = !message;
-  setText('run-announcement', message);
-  const feedback = document.querySelector('#action-feedback');
-  const showFeedback = snapshot.phase === 'playing' && Boolean(snapshot.feedback?.text);
-  feedback.hidden = !showFeedback;
-  if (showFeedback) {
-    feedback.textContent = snapshot.feedback.text;
-    feedback.dataset.tone = snapshot.feedback.tone;
+  const announcement = document.querySelector('#run-announcement');
+  if (announcement.textContent !== message) {
+    announcement.textContent = message;
+    announcement.classList.toggle('start-signal', message === 'GO!');
+  }
+  if (counting || go) {
+    const beat = go ? elapsed/1000 : 1 - (snapshot.countdownMs - (snapshot.countdown-1)*1000)/1000;
+    const opacity = Math.min(1,beat*10,(1-beat)*5);
+    announcement.style.setProperty('--beat-opacity',String(opacity));
+    announcement.style.setProperty('--beat-scale',String(.94+.06*Math.min(1,beat*6)));
   }
 }
 
@@ -357,6 +409,7 @@ function updateCamera({ state, message, stream }) {
   if (screen === 'game' && inputMode === 'camera' && state !== 'ready') { visionFailure(); return; }
   if (screen !== 'camera') return;
   const status = document.querySelector('#camera-status');
+  if (state==='error' || state==='unsupported') audio.cue('retry');
   const video = document.querySelector('#camera-video');
   const enable = document.querySelector('#enable-camera');
   status.textContent = message;
@@ -415,6 +468,8 @@ function visionFailure() {
   activeGame?.pause();
   if (screen === 'camera') {
     updateCamera({ state: 'error', message: 'Tracking failed. Enable Camera to retry.' });
+  } else if (screen === 'game') {
+    document.querySelector('#run-video').srcObject = null;
   }
 }
 
@@ -449,6 +504,7 @@ function receiveFace({ face, timestamp }) {
     const result = calibration.sample(face, timestamp);
     document.querySelector('#calibration-progress').value = result.progress;
     if (result.ready) {
+      audio.cue('ready');
       calibrating = false; needsCalibration = false; steering.reset();
       document.querySelector('#calibration-progress').hidden = true;
       document.querySelector('#meter-label').hidden = false;
@@ -489,33 +545,25 @@ app.addEventListener('submit', (event) => {
   const result = updateName();
   if (result.error) return;
   playerName = result.name;
+  audio.cue('button');
   render('camera');
 });
 app.addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (!button || button.disabled) return;
+  if (!['sound-toggle','pause-run','play'].includes(button.id)) audio.cue('button');
   if (button.dataset.screen) {
     render(button.dataset.screen);
+  } else if (button.id === 'retry-board') {
+    void loadShared();
+  } else if (button.id === 'retry-score') {
+    submitScore(lastResult);
   } else if (button.id === 'next-page' || button.id === 'prev-page') {
     scorePage += button.id === 'next-page' ? 1 : -1;
-    updateLeaderboardScreen();
-    if (button.disabled) document.querySelector('#pages button:enabled').focus();
+    void loadShared();
   } else if (button.id === 'play-again') {
     lastResult = null;
     render(inputMode === 'camera' ? 'camera' : 'game');
-  } else if (button.id === 'clear-leaderboard') {
-    const confirmation = document.querySelector('#clear-confirmation');
-    confirmation.hidden = false;
-    document.querySelector('#cancel-clear').focus();
-  } else if (button.id === 'cancel-clear') {
-    document.querySelector('#clear-confirmation').hidden = true;
-    document.querySelector('#leaderboard-status').textContent = 'Clear cancelled. Scores were not changed.';
-    document.querySelector('#clear-leaderboard').focus();
-  } else if (button.id === 'confirm-clear') {
-    const cleared = leaderboard.clear();
-    document.querySelector('#clear-confirmation').hidden = true;
-    updateLeaderboardScreen(cleared.ok ? 'Leaderboard cleared from this browser.' : cleared.error);
-    document.querySelector('#clear-leaderboard').focus();
   } else if (button.id === 'pause-run') {
     if (inputMode === 'camera' && document.querySelector('.slope-stage')?.dataset.phase === 'paused') {
       const guard = trackingGuard.snapshot(performance.now());
@@ -544,15 +592,15 @@ app.addEventListener('click', (event) => {
   } else if (button.id === 'switch-keyboard') {
     inputMode = 'keyboard'; stopVision(); camera.stop();
     document.querySelector('#run-video').srcObject = null;
-    document.querySelector('#run-camera').hidden = true;
-    document.querySelector('#run-mode').textContent = 'KEYBOARD RUN';
+    button.hidden = true;
   } else if (button.id === 'sound-toggle') {
-    muted = !muted;
-    button.textContent = muted ? 'Sound: Off' : 'Sound: On';
+    muted = !audio.enable(muted);
+    if (!muted) audio.cue('button');
+    button.setAttribute('aria-label', muted ? 'Sound: Off' : 'Sound: On');
     button.setAttribute('aria-pressed', String(!muted));
   }
 });
-window.addEventListener('pagehide', () => { stopVision(); camera.stop(); activeGame?.destroy(); activeGame = null; gameGeneration += 1; });
+window.addEventListener('pagehide', () => { clearTimeout(resultsTimer); audio.silence(); stopVision(); camera.stop(); activeGame?.destroy(); activeGame = null; gameGeneration += 1; });
 window.addEventListener('pageshow', (event) => { if (event.persisted) render('home'); });
-if (import.meta.hot) import.meta.hot.dispose(() => { stopVision(); camera.stop(); activeGame?.destroy(); removeParticles(); gameGeneration += 1; });
+if (import.meta.hot) import.meta.hot.dispose(() => { clearTimeout(resultsTimer); stopVision(); camera.stop(); activeGame?.destroy(); audio.dispose(); removeParticles(); gameGeneration += 1; });
 render('home', false);

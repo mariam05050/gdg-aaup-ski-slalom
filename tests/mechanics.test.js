@@ -1,7 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME } from '../src/game/config.js';
-import { createRound, stepRound, spawnRow, scoreOf, collisionFraction, finishRound, pauseRound, resumeRound, speedAt } from '../src/game/mechanics.js';
+import { createRound, stepRound, spawnRow, scoreOf, collisionFraction, finishRound, pauseRound, resumeRound, speedAt, finishDistance } from '../src/game/mechanics.js';
+
+test('whole ice patches stay uphill of the finish approach on generated courses',()=>{
+  for(let seed=1;seed<=32;seed++){
+    let state=seed, ice=[];
+    const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/2**32);
+    const r=createRound();
+    while(r.nextRow<=finishDistance+GAME.viewDistance) ice.push(...spawnRow(r,random).filter(e=>e.type==='ice'));
+    assert.ok(ice.length>0);
+    assert.ok(ice.every(e=>e.at+e.length<finishDistance-GAME.finishApproachDistance));
+    // A patch starting outside the protected stretch would still overlap it.
+    r.rowId=2; r.nextRow=finishDistance-GAME.finishApproachDistance-80-GAME.iceLength/2;
+    assert.ok(!spawnRow(r,random).some(e=>e.type==='ice'));
+  }
+});
 
 function activeRound() {
   const round = createRound();
@@ -80,13 +94,14 @@ test('first collision ends once at contact, excludes later gates and freezes sco
   assert.deepEqual(round, snapshot);
 });
 
-test('swept collision detects crossing, ignores safe distance, and supports rocks', () => {
+test('swept collision detects crossing, but a rock on the skier cannot cause a crash', () => {
   assert.equal(collisionFraction(0, 100, 0, -100, 20), 0.4);
   assert.equal(collisionFraction(100, 100, 100, -100, 20), null);
   const round = emptyCourse(activeRound());
   round.entities = [{ type: 'rock', x: 0, at: 0, radius: 20 }];
   stepRound(round, 3050);
-  assert.equal(round.reason, 'crash');
+  assert.equal(round.phase, 'playing');
+  assert.equal(round.reason, null);
 });
 
 test('aligned ramp launches the skier, clears a log once, awards five, and lands', () => {
@@ -101,12 +116,10 @@ test('aligned ramp launches the skier, clears a log once, awards five, and lands
   assert.equal(round.jumpsCleared, 1);
   assert.equal(round.actionBonus, GAME.jumpBonus);
   assert.equal(scoreOf(round), GAME.jumpBonus);
-  assert.match(round.feedback.text, /CLEAN JUMP/u);
   stepRound(round, 3100);
   assert.equal(round.actionBonus, GAME.jumpBonus);
   for (let now = 3150; now <= 4150; now += 50) stepRound(round, now);
   assert.equal(round.airborneMs, 0);
-  assert.equal(round.feedback.text, 'LANDED');
 });
 
 test('a fallen log crashes a grounded skier immediately', () => {
@@ -125,7 +138,6 @@ test('ice reduces steering, adds drift, and restores grip after leaving', () => 
   stepRound(clear, 3050, 1);
   stepRound(icy, 3050, 1);
   assert.equal(icy.sliding, true);
-  assert.equal(icy.feedback.text, 'ICE SLIDE');
   assert.ok(icy.x < clear.x);
   assert.ok(icy.x > GAME.iceDriftSpeed * 0.05);
   icy.entities = [];
@@ -134,16 +146,14 @@ test('ice reduces steering, adds drift, and restores grip after leaving', () => 
   assert.equal(icy.sliding, false);
   assert.equal(icy.recovering, true);
   assert.ok(icy.x > before);
-  assert.equal(icy.feedback.text, 'GRIP RESTORED');
 });
 
-test('close rock pass reports a near miss without changing score', () => {
+test('close tree pass counts a near miss without changing score', () => {
   const round = emptyCourse(activeRound());
-  round.entities = [{ type: 'rock', id: 'r', x: GAME.rockRadius + GAME.playerRadius + 10, at: 4, radius: GAME.rockRadius, passed: false }];
+  round.entities = [{ type: 'tree', x: GAME.treeRadius + GAME.playerRadius + 10, at: 4, radius: GAME.treeRadius, passed: false }];
   stepRound(round, 3050);
   assert.equal(round.phase, 'playing');
   assert.equal(round.nearMisses, 1);
-  assert.equal(round.feedback.text, 'NEAR MISS');
   assert.equal(scoreOf(round), 0);
 });
 
@@ -197,13 +207,10 @@ test('generated rows leave reachable openings with bounded spacing and alternati
       assert.ok(Math.abs(point.x - previousRoute.x) / GAME.steerSpeed <= (point.at - previousRoute.at) / GAME.maxSpeed);
       previousRoute = point;
     }
-    for (const entity of row) {
-      if (['rock', 'ramp', 'log', 'ice'].includes(entity.type)) found.add(entity.type);
-      if (entity.section === 'dense') found.add('dense');
-    }
+    for (const entity of row) found.add(entity.type);
     previousGate = gate;
   }
-  assert.deepEqual([...found].sort(), ['dense', 'ice', 'log', 'ramp', 'rock']);
+  assert.deepEqual([...found].sort(), ['gate', 'ice', 'log', 'ramp', 'tree']);
 });
 
 test('deterministic safe route completes full round with every gate scored and bounded entities', () => {

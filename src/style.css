@@ -68,42 +68,48 @@ progress,meter { vertical-align: middle; accent-color: var(--blue); width: min(4
 .leaderboard-table th,.leaderboard-table td { padding: .35rem; border-bottom: 1px solid var(--line); }
 .leaderboard-table td:nth-child(2) { overflow-wrap: anywhere; }
 .top-rank { background: #eff6ff; }
-.danger-button { color: #99291d; }
-.panel:has(.clear-confirmation:not([hidden])) > :not(.clear-confirmation) { display: none; }
-.clear-confirmation { display: grid; gap: .8rem; }
-.game-panel { height: 100%; min-height: 0; width: min(100%,64rem); display: grid; grid-template-rows: auto auto minmax(0,1fr) auto auto; gap: .35rem; }
-.run-heading,.run-controls { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.run-heading h1 { font-size: 1.25rem; }
-#run-mode,.position-label { font-size: .8rem; font-weight: 750; }
-.hud { display: grid; grid-template-columns: repeat(4,1fr) 1.6fr; gap: .45rem; }
-.hud div { border-top: 3px solid #4285f4; background: white; padding: .25rem .45rem; font-size: .8rem; }
-.hud div:nth-child(2) { border-color: #ea4335; }
-.hud div:nth-child(3) { border-color: #fbbc05; }
-.hud div:nth-child(4) { border-color: #34a853; }
-.hud strong { display: block; font-size: 1rem; }
-.slope-stage { min-height: 0; position: relative; background: #e7f3fa; border-radius: .8rem; }
-#game-host,.run-overlay { position: absolute; inset: 0; }
-#game-host canvas { display: block; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+#sound-toggle { display:grid; place-items:center; padding:.55rem; width:46px; }
+#sound-toggle[aria-pressed=false] .waves,#sound-toggle[aria-pressed=true] .mute-x { display:none; }
+.is-playing,.is-playing .screen-content { display:block; padding:0; }
+.game-panel { position:fixed; inset:0; background:linear-gradient(#a9d9f5,#fff9ec 55%,#eef9ff); }
+.slope-stage,#game-host,.run-overlay { position:absolute; inset:0; }
+#game-host canvas { width:100%; height:100%; display:block; }
+.hud,.run-controls,.run-exits,.recovery { position:absolute; display:flex; align-items:center; gap:.5rem; }
+.hud,.run-controls { top:max(.75rem,env(safe-area-inset-top)); }
+.hud { left:.75rem; gap:1rem; padding:.45rem 1rem; border-radius:1rem; background:white; font-weight:700; box-shadow:0 3px 8px #17345522; }
+.hud span { font-size:.8rem; }
+.hud strong { display:block; font:800 1.3rem/1.1 system-ui; color:#174c8f; font-variant-numeric:tabular-nums; }
+.run-controls,.run-exits { right:.75rem; }
+.run-exits { bottom:max(.75rem,env(safe-area-inset-bottom)); }
+.recovery { top:64%; left:50%; translate:-50% 0; flex-direction:column; min-width:min(16rem,92%); padding:.55rem; border-radius:1rem; background:white; text-align:center; }
 .run-overlay { display: grid; place-items: center; pointer-events: none; }
-#run-announcement,.action-feedback { max-width: 95%; padding: .55rem 1rem; border-radius: .8rem; background: #fff; color: #143858; text-align: center; font-weight: 900; }
+#run-announcement { max-width: 95%; padding: .55rem 1rem; border-radius: .8rem; background: #fff; color: #143858; text-align: center; font-weight: 900; }
 #run-announcement { font-size: clamp(1.4rem,4vw,3rem); }
-.action-feedback { position: absolute; top: .5rem; left: 50%; translate: -50% 0; }
-.game-panel:has(.run-camera:not([hidden])) { grid-template-columns: minmax(0,1fr) minmax(13rem,24%); }
-.game-panel:has(.run-camera:not([hidden])) > :not(.run-camera) { grid-column: 1; }
-.run-camera { grid-column: 2; grid-row: 2 / 6; align-self: center; display: grid; gap: .5rem; text-align: center; }
-.run-camera .camera-preview { width: min(100%,10rem); margin: auto; }
-.run-camera > div:last-child { display: grid; justify-items: center; gap: .3rem; }
+.slope-stage[data-phase=countdown] .run-overlay { background:rgba(0,0,0,.32); }
+.slope-stage[data-phase=countdown] #run-announcement,#run-announcement.start-signal { padding:0; background:none; color:white; font:900 clamp(5rem,24vmin,14rem)/1 system-ui; text-shadow:0 .035em 0 #173455,0 .05em .12em #18354d; opacity:var(--beat-opacity,1); transform:scale(var(--beat-scale,1)); }
+#run-announcement.start-signal { color:#ffda57; font-size:clamp(4rem,15vmin,9rem); font-style:italic; }
+.run-overlay:has(.start-signal) { background:rgba(0,0,0,.09); }
+.ended > :not(.slope-stage),.ended .run-overlay { display:none; }
+.finish-layer { position:fixed; inset:0; display:grid; place-items:center; padding:.75rem; background:#19466e42; animation:veil .32s ease-out both; }
+.finish-layer.crashed { background:#ad303e50; }
+.finish-layer > #sound-toggle { position:absolute; right:.75rem; top:.75rem; }
+.finish-burst { padding:.45em .8em; color:#fff; background:#176a54; border:.09em solid #ffdb68; border-radius:2em; font:900 clamp(1.6rem,6vmin,4rem)/1.2 system-ui; animation:crossing .8s ease-out both; }
+@keyframes crossing { from { opacity:0; transform:scale(.9); } 20%,80% { opacity:1; } to { opacity:0; transform:scale(1.04); } }
+@media(prefers-reduced-motion:reduce){ .finish-burst { animation:veil .15s ease-out; } }
+.results-panel { width:min(100%,38rem); animation:arrive .42s ease-out both; }
+.results-panel .primary { min-height:48px; }
+.crashed #result-title { color:#a42236; }
+.game-panel.ended:has(+ .crashed) #game-host { animation:bump .24s ease-out; }
+@keyframes veil { from { opacity:0; } to { opacity:1; } }
+@keyframes arrive { from { opacity:0; transform:translateY(.8rem); } to { opacity:1; transform:none; } }
+@keyframes bump { 20% { transform:translateX(3px); } 58% { transform:translateX(-2px); } }
+@media (prefers-reduced-motion: reduce) {
+  .game-panel.ended:has(+ .crashed) #game-host { animation:none; }
+  .results-panel { animation:veil .2s ease-out; }
+  .slope-stage[data-phase=countdown] #run-announcement,#run-announcement.start-signal { transform:none; }
+}
 @media (max-height: 620px) {
   .camera-panel .camera-preview { width: min(100%,calc((100dvh - 390px) * 1.333),26rem); }
   .panel { gap: .45rem; }
-}
-@media (max-width: 620px) {
-  .hud { gap: .15rem; }
-  .hud div { padding: .2rem; }
-  .hud strong { font-size: .85rem; }
-  .run-controls p { font-size: .78rem; }
-  .game-panel:has(.run-camera:not([hidden])) { grid-template-columns: 1fr; grid-template-rows: auto auto auto minmax(0,1fr) auto auto; }
-  .run-camera { grid-column: 1; grid-row: 3; grid-template-columns: 24% 1fr; align-items: center; }
-  .run-camera > div:last-child { display: flex; flex-wrap: wrap; justify-content: center; }
-  .run-camera meter { width: 5rem; }
 }

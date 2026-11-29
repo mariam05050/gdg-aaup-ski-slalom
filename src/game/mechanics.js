@@ -2,13 +2,10 @@ import { GAME } from './config.js';
 
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const speedAt = (activeMs) => GAME.initialSpeed + (GAME.maxSpeed - GAME.initialSpeed) * clamp(activeMs / GAME.roundMs, 0, 1);
+// Integral of the same linear speed curve used for frame-by-frame travel.
+export const finishDistance = (speedAt(0) + speedAt(GAME.roundMs)) * GAME.roundMs / 2000;
 export const scoreOf = (round) => round.gatesPassed * GAME.gatePoints
   + Math.floor(round.activeMs / 1000) + round.actionBonus;
-
-function setFeedback(round, text, tone = 'blue', duration = 700) {
-  round.feedback = { text, tone };
-  round.feedbackMs = duration;
-}
 
 export function createRound() {
   return {
@@ -18,7 +15,7 @@ export function createRound() {
     entities: [], nextRow: GAME.firstRowDistance, previousGateX: 0, rowId: 0,
     courseLane: 0, courseLaneAt: 0, actionBonus: 0, jumpsStarted: 0,
     jumpsCleared: 0, nearMisses: 0, airborneMs: 0, airborneTotalMs: 0,
-    sliding: false, recovering: false, slideVelocity: 0, feedback: null, feedbackMs: 0,
+    sliding: false, recovering: false, slideVelocity: 0,
     crashType: null,
   };
 }
@@ -27,45 +24,10 @@ function reachableShift(distance, margin = 0.78) {
   return GAME.steerSpeed * distance / GAME.maxSpeed * margin;
 }
 
-function reachableLane(from, at, desired, min = -170, max = 170) {
-  const reach = reachableShift(Math.max(0, at.distance - from.distance));
-  return clamp(desired, Math.max(min, from.x - reach), Math.min(max, from.x + reach));
-}
-
-function rockWall(at, safeLane, id, section = 'weave') {
-  return [-225, -100, 100, 225]
-    .map((offset, index) => ({
-      type: 'rock', id: `${id}-${index}`, patternId: id, section,
-      x: safeLane + offset, at, radius: GAME.rockRadius, safeLane, passed: false,
-    }))
-    .filter((rock) => Math.abs(rock.x) <= GAME.courseHalfWidth - GAME.rockRadius);
-}
-
 function spawnActionPattern(round, gate, random) {
-  if (gate.id < GAME.actionStartRow) return [];
+  if (gate.id < GAME.actionStartRow || gate.id % 3 === 0) return [];
   const actions = [];
-  const fromGate = { x: gate.x, distance: gate.at };
-  const randomShift = (random() * 2 - 1) * 120;
-
-  if (gate.id >= GAME.denseStartRow && gate.id % 5 === 0) {
-    const firstAt = gate.at + 115;
-    const firstLane = reachableLane(fromGate, { distance: firstAt }, gate.x + randomShift);
-    actions.push(...rockWall(firstAt, firstLane, `dense-${gate.id}-a`, 'dense'));
-    const secondAt = gate.at + 260;
-    const secondLane = reachableLane({ x: firstLane, distance: firstAt }, { distance: secondAt }, gate.x - randomShift * 0.55);
-    actions.push(...rockWall(secondAt, secondLane, `dense-${gate.id}-b`, 'dense'));
-    round.courseLane = secondLane;
-    round.courseLaneAt = secondAt;
-    return actions;
-  }
-
-  if (gate.id % 3 === 0) {
-    const at = gate.at + 190;
-    const safeLane = reachableLane(fromGate, { distance: at }, gate.x + randomShift);
-    actions.push(...rockWall(at, safeLane, `rocks-${gate.id}`));
-    round.courseLane = safeLane;
-    round.courseLaneAt = at;
-  } else if (gate.id % 3 === 1) {
+  if (gate.id % 3 === 1) {
     const rampAt = gate.at + 105;
     const logAt = gate.at + 265;
     actions.push(
@@ -77,6 +39,8 @@ function spawnActionPattern(round, gate, random) {
   } else {
     const at = gate.at + 80;
     const drift = (random() * 2 - 1) * GAME.iceDriftSpeed;
+    // From the first sight of the arch onward, even the tail of a patch must be clear.
+    if (at + GAME.iceLength >= finishDistance - GAME.finishApproachDistance) return actions;
     actions.push({
       type: 'ice', id: `ice-${gate.id}`, x: gate.x, at, width: GAME.iceWidth,
       length: GAME.iceLength, drift, safeLane: gate.x,
@@ -168,13 +132,7 @@ export function stepRound(round, timestamp, direction = 0, random = Math.random)
   }
 
   const dt = Math.min(delta, GAME.roundMs - round.activeMs);
-  if (round.feedbackMs > 0) {
-    round.feedbackMs = Math.max(0, round.feedbackMs - dt);
-    if (round.feedbackMs === 0) round.feedback = null;
-  }
-  const wasAirborne = round.airborneMs > 0;
   round.airborneMs = Math.max(0, round.airborneMs - dt);
-  if (wasAirborne && round.airborneMs === 0) setFeedback(round, 'LANDED', 'green', 520);
   const nextActive = round.activeMs + dt;
   // Integrate the linear speed ramp over the accepted active-time interval.
   const travel = (speedAt(round.activeMs) + speedAt(nextActive)) / 2 * dt / 1000;
@@ -187,7 +145,6 @@ export function stepRound(round, timestamp, direction = 0, random = Math.random)
     && sampleDistance >= entity.at && sampleDistance <= entity.at + entity.length
     && Math.abs(round.x - entity.x) <= entity.width / 2);
   if (ice) {
-    if (!round.sliding) setFeedback(round, 'ICE SLIDE', 'blue', 650);
     round.sliding = true;
     round.recovering = false;
     round.slideVelocity = ice.drift;
@@ -195,7 +152,6 @@ export function stepRound(round, timestamp, direction = 0, random = Math.random)
     if (round.sliding) {
       round.sliding = false;
       round.recovering = true;
-      setFeedback(round, 'GRIP RESTORED', 'green', 520);
     }
     round.slideVelocity *= Math.exp(-dt / GAME.iceRecoveryMs);
     if (Math.abs(round.slideVelocity) < 1) {
@@ -216,14 +172,13 @@ export function stepRound(round, timestamp, direction = 0, random = Math.random)
       round.airborneMs = GAME.jumpMs;
       round.airborneTotalMs = GAME.jumpMs;
       round.jumpsStarted += 1;
-      setFeedback(round, 'AIRBORNE', 'blue', 480);
     }
   }
 
   let crashAt = null;
   let crashType = null;
   for (const entity of round.entities) {
-    if (entity.type !== 'tree' && entity.type !== 'rock') continue;
+    if (entity.type !== 'tree') continue;
     const t = collisionFraction(round.x - entity.x, entity.at - round.distance,
       nextX - entity.x, entity.at - round.distance - travel, (entity.radius ?? GAME.treeRadius) + GAME.playerRadius);
     if (t !== null && (crashAt === null || t < crashAt)) {
@@ -240,7 +195,6 @@ export function stepRound(round, timestamp, direction = 0, random = Math.random)
     if (round.airborneMs > 0) {
       round.actionBonus += GAME.jumpBonus;
       round.jumpsCleared += 1;
-      setFeedback(round, `CLEAN JUMP +${GAME.jumpBonus}`, 'yellow', 850);
     } else if (crashAt === null || crossing < crashAt) {
       crashAt = crossing;
       crashType = 'log';
@@ -253,11 +207,14 @@ export function stepRound(round, timestamp, direction = 0, random = Math.random)
     if (crossing === null || crossing > fraction || (crashAt !== null && crossing === crashAt)) continue;
     gate.judged = true;
     const crossingX = round.x + (nextX - round.x) * crossing;
-    if (Math.abs(crossingX - gate.x) <= gate.width / 2 - GAME.playerRadius) round.gatesPassed += 1;
+    if (Math.abs(crossingX - gate.x) <= gate.width / 2 - GAME.playerRadius) {
+      round.gatesPassed += 1;
+      round.lastGateColor = gate.color;
+    }
     else round.missedGates += 1;
   }
   for (const obstacle of round.entities) {
-    if (!['tree', 'rock'].includes(obstacle.type) || obstacle.passed || !travel) continue;
+    if (obstacle.type !== 'tree' || obstacle.passed || !travel) continue;
     const crossing = crossingFraction(obstacle, round.distance, travel);
     if (crossing === null || crossing > fraction) continue;
     obstacle.passed = true;
@@ -266,7 +223,6 @@ export function stepRound(round, timestamp, direction = 0, random = Math.random)
       - ((obstacle.radius ?? GAME.treeRadius) + GAME.playerRadius);
     if (clearance > 0 && clearance <= GAME.nearMissMargin) {
       round.nearMisses += 1;
-      setFeedback(round, 'NEAR MISS', 'red', 650);
     }
   }
   round.x += (nextX - round.x) * fraction;
@@ -276,7 +232,6 @@ export function stepRound(round, timestamp, direction = 0, random = Math.random)
   round.entities = round.entities.filter((entity) => entity.at + (entity.length ?? 0) > round.distance - 200);
   if (crashAt !== null) {
     round.crashType = crashType;
-    setFeedback(round, `${crashType?.toUpperCase() ?? 'OBSTACLE'} CRASH`, 'red', 900);
     finishRound(round, 'crash');
   }
   else if (round.activeMs >= GAME.roundMs) finishRound(round, 'time');
