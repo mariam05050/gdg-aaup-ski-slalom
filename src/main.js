@@ -7,6 +7,9 @@ import { createCalibration, createSteering, createTrackingGuard } from './vision
 import { loadFaceTracker } from './vision/faceTracking.js';
 
 const app = document.querySelector('#app');
+const touch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && matchMedia('(hover: none)').matches);
+const manual = touch ? 'Touch' : 'Keyboard';
+const touchHint = 'Hold the left or right button to steer. Lift to go straight. Tap Pause to rest.';
 let screen = 'home';
 let playerName = '';
 let muted = false;
@@ -80,7 +83,7 @@ const screens = {
     <section class="panel" aria-labelledby="screen-title">
       <h1 id="screen-title" tabindex="-1">How to Play</h1>
       <ol class="instructions">
-        <li><b>Steer.</b> Move your head left or right, or use ← → or A / D. Press P to pause.</li>
+        <li><b>Steer.</b> Move your head left or right. ${touch ? touchHint : 'Or use ← → or A / D. Press P to pause.'}</li>
         <li><b>Score.</b> Ski between the poles for +10. Take yellow ramps over logs for +5.</li>
         <li><b>Dodge.</b> Trees and unjumped logs end your run. Steer against a slide on blue ice.</li>
         <li><b>Finish.</b> Earn +1 each second. Reach 60 seconds to finish!</li>
@@ -102,7 +105,7 @@ const screens = {
           <div class="actions">
             <button id="enable-camera" class="primary">Enable Camera</button>
             <button id="start-camera-run" class="primary" hidden disabled>Start Skiing</button>
-            <button class="secondary" data-screen="keyboard">Play with Keyboard</button>
+            <button class="secondary" data-screen="keyboard">Play with ${manual}</button>
           </div>
           <div class="actions">
             <button id="calibrate" class="text-button" hidden>Recalibrate</button>
@@ -112,8 +115,8 @@ const screens = {
     </section>`,
   keyboard: `
     <section class="panel" aria-labelledby="screen-title">
-      <h1 id="screen-title" tabindex="-1">Keyboard mode</h1>
-      <p>Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> to steer. Press <kbd>P</kbd> to pause.</p>
+      <h1 id="screen-title" tabindex="-1">${manual} mode</h1>
+      <p>${touch ? touchHint : 'Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> to steer. Press <kbd>P</kbd> to pause.'}</p>
       <p class="notice">Aim between the poles. Watch out for trees!</p>
       <button class="primary" data-screen="game">Start Run</button>
       <div class="actions"><button class="secondary" data-screen="camera">Camera Setup</button><button class="secondary" data-screen="home">Back to Home</button></div>
@@ -128,7 +131,8 @@ const screens = {
       </div>
       <div class="hud"><span>Score <strong id="hud-score">0</strong></span><span>Time <strong id="hud-time">60s</strong></span></div>
       <div class="run-controls"><button id="pause-run" disabled>Pause</button><span id="run-sound"></span></div>
-      <div class="run-exits"><button id="switch-keyboard" hidden>Use Keyboard Now</button><button data-screen="home">Home</button></div>
+      <div class="run-exits"><button id="switch-keyboard" hidden>${touch?'Switch to Touch':'Use Keyboard Now'}</button><button data-screen="home">Home</button></div>
+      <div class="steering" hidden><button data-steer="-1" aria-label="Steer left">◀</button><button data-steer="1" aria-label="Steer right">▶</button></div>
       <aside class="recovery" hidden><p id="run-tracking-status" role="status"></p><progress id="reacquire-progress" aria-label="Hold centered" max="1" value="0" hidden></progress>
       <button class="text-button" data-screen="camera">Recalibrate</button></aside>
     </section>`,
@@ -191,6 +195,7 @@ function render(next = 'home', focus = true) {
   }
   if (next === 'camera') document.querySelector('#player-greeting').textContent = `Ready, ${playerName}?`;
   if (next === 'game') {
+    document.querySelector('.steering').hidden=!touch || preserveVision;
     document.querySelector('#run-sound').innerHTML = soundButton();
     if (preserveVision) {
       document.querySelector('#switch-keyboard').hidden = false;
@@ -318,7 +323,9 @@ function updateLeaderboardScreen(data) {
     if (entry.rank <= 5) row.className = 'top-rank';
     const rank = document.createElement('th');
     rank.scope = 'row';
-    rank.textContent = `#${entry.rank}`;
+    const lastTwo = entry.rank % 100;
+    const suffix = lastTwo >= 11 && lastTwo <= 13 ? 'th' : (['th','st','nd','rd'][entry.rank % 10] ?? 'th');
+    rank.textContent = `${entry.rank}${suffix}`;
     const name = document.createElement('td');
     name.textContent = entry.name;
     const score = document.createElement('td');
@@ -381,7 +388,7 @@ function updateRun(snapshot) {
       reacquiring: 'Hold centered and still.',
       ready: 'Ready! Select Resume.',
     };
-    const prompt=descriptions[head.state] ?? 'Tracking unavailable. Use keyboard or recalibrate.';
+    const prompt=descriptions[head.state] ?? `Tracking unavailable. Use ${manual.toLowerCase()} or recalibrate.`;
     if (head.state !== stage.dataset.tracking && ['lost','ready'].includes(head.state))
       audio.cue(head.state==='ready'?'ready':'retry');
     stage.dataset.tracking=head.state;
@@ -428,7 +435,7 @@ function updateCamera({ state, message, stream }) {
   if (state==='error' || state==='unsupported') audio.cue('retry');
   const video = document.querySelector('#camera-video');
   const enable = document.querySelector('#enable-camera');
-  status.textContent = message;
+  status.textContent = touch ? message.replace(/keyboard/gi,'touch controls') : message;
   status.dataset.state = state;
   enable.disabled = state === 'loading' || state === 'ready';
   enable.hidden = enable.disabled;
@@ -607,6 +614,7 @@ app.addEventListener('click', (event) => {
     }
   } else if (button.id === 'switch-keyboard') {
     inputMode = 'keyboard'; stopVision(); camera.stop();
+    document.querySelector('.steering').hidden=!touch;
     document.querySelector('#run-video').srcObject = null;
     button.hidden = true;
   } else if (button.id === 'sound-toggle') {

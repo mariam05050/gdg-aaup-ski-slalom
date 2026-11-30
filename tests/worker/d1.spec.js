@@ -7,13 +7,14 @@ test('D1 validates runs and keeps ranked personal bests across pages',async({req
     expect((await post(...args)).status()).toBe(400);
   }
   for(const args of [['Ace',16,6000],[' ace ',6,6000],['Bee',16,6000],['Cat',6,6100],['Dog',6,6300],
-    ['Egg',6,6050],['Cat',6,6400],[' ACE ',16,6000]]) {
+    ['Egg',6,6300],['Fig',6,6050],['Cat',6,6400],[' ACE ',16,6000]]) {
     expect((await post(...args)).ok()).toBe(true);
   }
   const first=await (await request.get('/api/leaderboard')).json();
-  expect(first.total).toBe(5);
-  expect(first.entries.map(e=>[e.name,e.rank])).toEqual([['Ace',1],['Bee',1],['Cat',3],['Dog',4]]);
-  expect((await (await request.get('/api/leaderboard?page=1')).json()).entries[0].rank).toBe(5);
+  expect(first.total).toBe(6);
+  expect(first.entries.map(e=>[e.name,e.rank])).toEqual([['Ace',1],['Bee',1],['Cat',2],['Dog',3]]);
+  const second=await (await request.get('/api/leaderboard?page=1')).json();
+  expect(second.entries.map(e=>[e.name,e.rank])).toEqual([['Egg',3],['Fig',4]]);
   expect((await request.get('/api/leaderboard?page=-1')).status()).toBe(400);
 });
 

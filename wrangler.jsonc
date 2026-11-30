@@ -7,8 +7,7 @@
   "d1_databases": [{
     "binding": "DB",
     "database_name": "ski-leaderboard",
-    // Local development placeholder. Replace with your D1 UUID before deployment.
-    "database_id": "00000000-0000-0000-0000-000000000000",
+    "database_id": "c081b08c-ef99-4538-ac69-defc827b4677",
     "migrations_dir": "migrations"
   }]
 }

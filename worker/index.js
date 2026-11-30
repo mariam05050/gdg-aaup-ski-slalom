@@ -58,7 +58,7 @@ export default { async fetch(request,env) {
       const [count,rows]=await env.DB.batch([
         env.DB.prepare('SELECT count(*) AS total FROM personal_bests'),
         env.DB.prepare(`SELECT name,score,active_ms AS activeMs,
-          rank() OVER (ORDER BY score DESC,active_ms DESC) AS rank FROM personal_bests
+          dense_rank() OVER (ORDER BY score DESC,active_ms DESC) AS rank FROM personal_bests
           ORDER BY score DESC,active_ms DESC,saved_at,player_key LIMIT ? OFFSET ?`).bind(pageSize,page*pageSize),
       ]);
       return json({entries:rows.results,total:count.results[0].total});

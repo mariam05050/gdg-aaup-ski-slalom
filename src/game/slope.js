@@ -164,9 +164,13 @@ export function createSlope(host) {
   function size() {
     renderer.setSize(host.clientWidth,host.clientHeight,false);
     camera.aspect=host.clientWidth/Math.max(1,host.clientHeight);
+    // Preserve a useful horizontal view down the course in portrait.
+    camera.fov=T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(53)/2)*Math.max(1,1/camera.aspect)));
     camera.updateProjectionMatrix();
     lastDraw=-Infinity;
-    if (frozen) renderer.render(scene,camera);
+    // Resizing clears the drawing buffer. Repaint immediately, even if the
+    // next throttled animation frame hasn't run yet (rotation / toolbar resize).
+    renderer.render(scene,camera);
   }
   let lastDraw=-Infinity;
   size(); resize.observe(host);
@@ -229,7 +233,8 @@ export function createSlope(host) {
       shadows.place(x+.26+lift*.26,z-.16,2.6-lift*.2,3.5-lift*.15);
       shadows.flush();
       skier.rotation.z=T.MathUtils.damp(skier.rotation.z,round.phase==='playing' ? -direction*.23:0,7,dt);
-      camera.position.set(T.MathUtils.damp(camera.position.x,x*.78,5,dt),5.6,z+10.2);
+      const narrow=Math.max(0,1-camera.aspect);
+      camera.position.set(T.MathUtils.damp(camera.position.x,x*(.78+.22*narrow),5,dt),5.6+2*narrow,z+10.2+4*narrow);
       // Camera is a child of the pitched course; use a world-space target.
       camera.lookAt(course.localToWorld(lookTarget.set(camera.position.x*.85,1.1,z-13)));
       renderer.render(scene,camera);

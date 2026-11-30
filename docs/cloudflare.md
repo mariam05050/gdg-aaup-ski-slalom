@@ -1,9 +1,7 @@
 # One Worker, one shared leaderboard
 
-GitHub remains the source of truth. `npm run build` still targets
-`/gdg-aaup-ski-slalom/` for the existing Pages workflow. `npm run build:worker`
-instead builds at `/`, including the local model, WASM loaders and WebGL chunk.
-Both commands write `dist/`; use the command for the host you intend to preview.
+GitHub hosts the source. The [production Worker](https://gdg-aaup-ski-slalom.siwarehwass.workers.dev/)
+serves `dist/` and the leaderboard API at the same origin.
 
 ## Run locally (no account or login)
 
@@ -36,22 +34,19 @@ asset paths and a failed submission followed by retry. Use `npm test` and
 * `GET /api/leaderboard?page=0` returns `{ entries, total }`, four entries per
   page. Score descending, survival descending, earlier submission, then
   normalized nickname determine display order. Equal score and survival
-  share a competition rank, including across pages. Exact duplicate attempts
+  share a dense rank, including across pages. Exact duplicate attempts
   do not replace an earlier best.
 * Only the Worker has the D1 binding. A successful submission returns
   `{ok:true, improved:true|false}`. The client never reads or writes browser
   scores. Failed submissions and unavailable rankings offer retry. Camera
   frames and landmarks never enter the leaderboard API.
 
-## Connect GitHub only when deployment is approved
+## Release from the repository
 
 1. Authenticate Wrangler with **Account / D1 / Edit** and **Account / Workers
    Scripts / Edit** on the deployment account (`npx wrangler login` or a
    scoped `CLOUDFLARE_API_TOKEN` in the environment). Run `npx wrangler d1 list`.
-   Reuse `ski-leaderboard` if present; only if absent run
-   `npx wrangler d1 create ski-leaderboard`. Replace
-   the **local placeholder UUID** in `wrangler.jsonc` with its database ID;
-   keep the binding name `DB`. Review and commit that configuration in GitHub.
+   Verify `ski-leaderboard` matches the `DB` binding in `wrangler.jsonc`.
 2. Apply the migration to that database once with an authorized account:
    `npx wrangler d1 migrations apply DB --remote`. For later schema changes,
    review and apply the pending migration before deploying code that needs it.
@@ -66,5 +61,4 @@ asset paths and a failed submission followed by retry. Use `npm test` and
 4. Test the Worker’s `workers.dev` URL first: complete runs from two different
    browsers, confirm the shared order and retry behavior, and check camera
    permission, model loading, real steering and track cleanup on the event
-   laptop. Leave `.github/workflows/deploy.yml`, Pages and any production
-   domains unchanged until the tested deployment and switch are approved.
+   laptop. Use local D1 for automated test scores.

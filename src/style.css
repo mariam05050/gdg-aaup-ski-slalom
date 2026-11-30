@@ -113,3 +113,40 @@ progress,meter { vertical-align: middle; accent-color: var(--blue); width: min(4
   .camera-panel .camera-preview { width: min(100%,calc((100dvh - 390px) * 1.333),26rem); }
   .panel { gap: .45rem; }
 }
+
+/* One dynamic viewport for the canvas, HUD and results, including Safari's
+   expanding toolbar. ResizeObserver measures this box for the GL surface. */
+.is-playing { position:fixed; inset:0 0 auto; height:100vh; height:100dvh; overflow:hidden;
+  --top: max(.5rem,env(safe-area-inset-top)); --bottom:max(.5rem,env(safe-area-inset-bottom));
+  --left:max(.5rem,env(safe-area-inset-left)); --right:max(.5rem,env(safe-area-inset-right)); }
+.game-panel,.finish-layer { position:absolute; }
+.hud,.run-controls,.finish-layer > #sound-toggle { top:var(--top); }
+.hud { left:var(--left); }
+.run-controls,.run-exits,.finish-layer > #sound-toggle { right:var(--right); }
+.run-exits { bottom:var(--bottom); }
+.finish-layer { padding:var(--top) var(--right) var(--bottom) var(--left); }
+.steering { pointer-events:none; position:absolute; left:var(--left); right:var(--right); bottom:var(--bottom);
+  display:flex; justify-content:space-between; }
+.steering button { pointer-events:auto; touch-action:none; user-select:none; -webkit-user-select:none;
+  -webkit-touch-callout:none; width:clamp(62px,17vmin,84px); height:clamp(58px,13vmin,72px);
+  font-size:1.6rem; border:2px solid white; border-radius:1.25rem; color:white; background:#164775d9; }
+.steering button.held { background:#1362bf; }
+.game-panel:has(.steering:not([hidden])) .run-exits { left:50%; right:auto; transform:translateX(-50%); }
+@media(pointer:coarse){
+  .run-exits { max-width:calc(100% - var(--left) - var(--right)); }
+  .recovery { top:55%; max-width:calc(100% - 2rem); }
+  .results-panel { gap:.4rem; padding:.8rem; }
+  .result-stats { gap:.35rem .85rem; }
+}
+@media(pointer:coarse) and (max-height:450px){
+  .camera-panel { grid-template-columns: minmax(9rem,36%) 1fr; align-items:center; gap:.2rem .6rem; }
+  .camera-panel > * { grid-column:2; }
+  .camera-panel .camera-preview { grid-column:1; grid-row:1 / span 12; width:min(100%,40dvh); }
+  .landing { grid-template-columns:1fr 1fr; align-items:center; }
+  .landing .gdg-logo,.landing h1 { grid-column:1; }
+  .landing form { grid-column:2; grid-row:1 / span 2; }
+  .landing nav { grid-column:1 / -1; }
+  .recovery { top:52%; flex-direction:row; align-items:center; min-width:0; width:max-content; }
+  .results-panel { width:min(78%,38rem); gap:.2rem; }
+  .results-panel :is(.save-status,.notice) { padding:.2rem .6rem; }
+}

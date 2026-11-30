@@ -125,6 +125,26 @@ test('calibration, live left/right steering, countdown, missing-face pause, keyb
   expect(errors).toEqual([]);
 });
 
+test.describe('phone camera recovery',()=>{
+  test.use({isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+  test('lost tracking can switch to touch and resume the same run',async({page})=>{
+    await mockTracking(page); await setup(page);
+    await page.evaluate(()=>{window.phoneStream=document.querySelector('video').srcObject; Math.random=()=>.5;});
+    await page.getByRole('button',{name:'Start Skiing'}).tap();
+    const stage=page.locator('.slope-stage');
+    await expect(stage).toHaveAttribute('data-phase','playing',{timeout:9000});
+    await page.evaluate(()=>{window.mockFace=null;});
+    await expect(stage).toHaveAttribute('data-phase','paused');
+    const active=await stage.getAttribute('data-active-ms');
+    await page.getByRole('button',{name:'Switch to Touch'}).tap();
+    await expect(stage).toHaveAttribute('data-active-ms',active);
+    expect(await page.evaluate(()=>phoneStream.getTracks().every(t=>t.readyState==='ended'))).toBe(true);
+    await expect(page.getByRole('button',{name:'Steer left'})).toBeInViewport({ratio:1});
+    await page.getByRole('button',{name:'Resume'}).tap();
+    await expect(stage).toHaveAttribute('data-phase','playing',{timeout:6000});
+  });
+});
+
 test('calibration can reset and repeat; leaving releases camera and detector', async ({ page }) => {
   await mockTracking(page);
   await setup(page);

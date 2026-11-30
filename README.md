@@ -67,8 +67,8 @@ not substitute tilt controls.
 Completed attempts save one best result per cleaned, case-insensitive player
 name. A higher score wins; equal scores use longer active survival milliseconds.
 Exact score/time ties retain the earlier personal entry. Rankings sort by score,
-survival, save time, then normalized name; exact score/time ties share competition
-ranks. All entries are shown, with competition ranks 1–5 highlighted, including
+survival, save time, then normalized name; exact score/time ties share dense
+ranks (1st, 1st, 2nd, 3rd). All entries are shown, with ranks 1–5 highlighted, including
 ties at rank five.
 
 Results report a saved best only after the server confirms a write. A failed
@@ -162,35 +162,9 @@ maximum course speed; random human play on the event laptop remains the final
 difficulty/readability test.
 
 Vite builds to generated `dist/`, which is ignored along with `node_modules/`.
-The production base is `/gdg-aaup-ski-slalom/`, matching the confirmed public
-project repository. Local Vite development redirects to that base automatically.
-The separate Worker build uses `/` instead. See [Cloudflare setup](docs/cloudflare.md).
-
-## GitHub Pages deployment
-
-Target repository: <https://github.com/mariam05050/gdg-aaup-ski-slalom>
-
-Expected project URL after a successful deployment:
-<https://mariam05050.github.io/gdg-aaup-ski-slalom/>
-
-`.github/workflows/deploy.yml` runs on pushes to `main` and manual dispatch. It
-uses Node 24, `npm ci`, deterministic tests, the production build, and GitHub's
-Pages artifact/deployment actions. The workflow publishes generated `dist/`;
-`dist/` itself is not committed.
-
-The exact repository subpath was previewed locally. That check loaded the
-HTML/CSS/app bundle, on-demand game chunk, GDG logo, local FaceLandmarker model,
-and local WASM with no failed or remote runtime requests. Reproduce it with:
-
-```powershell
-npm.cmd run build
-npm.cmd run preview -- --host 127.0.0.1 --port 4173 --strictPort
-```
-
-In GitHub, repository administrators must set **Settings → Pages → Build and
-deployment → Source** to **GitHub Actions** if it is not already selected. A
-repository URL or expected Pages URL is not proof of deployment; see
-`docs/progress.md` for the latest confirmed workflow/live-site status.
+Play on [Cloudflare Workers](https://gdg-aaup-ski-slalom.siwarehwass.workers.dev/).
+On phones, choose **Play with Touch** and hold the left or right steering button.
+GitHub hosts the source and pull request checks. See [release instructions](docs/cloudflare.md).
 
 `.gitignore` excludes `node_modules/`, `dist/`, Vite/npm caches, coverage and
 browser reports, logs, environment files, common certificate/private-key files,
